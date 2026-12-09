@@ -101,6 +101,10 @@ export async function createHands({ web, onStop, debug = false }) {
   hud.querySelector('.hh-off').addEventListener('click', quit);
   const onKey = (e) => { if (e.key === 'Escape') quit(); };
   addEventListener('keydown', onKey);
+  // keys typed while a same-origin frame (the CV) has focus never reach this window
+  const frames = [...document.querySelectorAll('iframe')];
+  const watchFrame = (e) => { try { (e.target || e).contentWindow.addEventListener('keydown', onKey); } catch { /* cross-origin */ } };
+  frames.forEach((f) => { watchFrame(f); f.addEventListener('load', watchFrame); });
 
   let W = 0, H = 0;
   function resize() {
@@ -117,7 +121,8 @@ export async function createHands({ web, onStop, debug = false }) {
     if (!alive) return;
     alive = false;
     cancelAnimationFrame(raf);
-    removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash);
+    removeEventListener('resize', resize); removeEventListener('keydown', onKey);
+    frames.forEach((f) => { f.removeEventListener('load', watchFrame); try { f.contentWindow.removeEventListener('keydown', onKey); } catch { /* cross-origin */ } }); removeEventListener('hashchange', onHash);
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (landmarker) landmarker.close();
     setHover(null);
