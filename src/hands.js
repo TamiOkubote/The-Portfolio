@@ -205,6 +205,7 @@ export async function createHands({ web, onStop, debug = false }) {
       if (seenKeys.has(key)) key += i;
       seenKeys.add(key);
       const h = handFor(key);
+      if (h.pinch && now - h.seen > 120) h.pinch.moved = true; // tracking dropped out: not a click
       h.seen = now;
       h.pts = lm.map((q) => ({ x: W / 2 + (0.5 - q.x) * vw * scale, y: H / 2 + (q.y - 0.5) * vh * scale, z: q.z || 0 }));
       const pose = readPose(res.worldLandmarks[i], lm.map((q) => ({ x: q.x * vw, y: q.y * vh })));
@@ -221,7 +222,7 @@ export async function createHands({ web, onStop, debug = false }) {
     for (const h of live) {
       if (h.gesture === 'pinch' && !h.pinch) glide.v = 0;
       if (h.gesture === 'pinch' && !h.pinch) h.pinch = { t0: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null };
-      else if (h.gesture !== 'pinch' && h.pinch) endPinch(h, now, false);
+      else if (h.gesture !== 'pinch' && h.pinch) endPinch(h, now, Math.hypot(h.x - h.pinch.x0, h.y - h.pinch.y0) > DRAG_START * 3);
     }
     const pinching = live.filter((h) => h.pinch);
     if (pinching.length === 2) {
