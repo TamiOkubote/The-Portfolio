@@ -36,8 +36,15 @@ function deepAt(x, y) {
   if (el && el.tagName === 'IFRAME') {
     try {
       const r = el.getBoundingClientRect(), inner = el.contentDocument.elementFromPoint(x - r.left, y - r.top);
-      if (inner) return inner;
+      if (inner) el = inner;
     } catch { /* cross-origin frame: treat it as one element */ }
+  }
+  // open shadow roots, e.g. the CV animation's own toolbar
+  while (el && el.shadowRoot) {
+    const r = el.ownerDocument.defaultView.frameElement, off = r ? r.getBoundingClientRect() : { left: 0, top: 0 };
+    const inner = el.shadowRoot.elementFromPoint(x - off.left, y - off.top);
+    if (!inner || inner === el) break;
+    el = inner;
   }
   return el;
 }
