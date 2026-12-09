@@ -25,4 +25,5 @@ Content lives in `src/data.js` (intro statements, web nodes and threads) and `pu
 ## Credits
 
 `public/swarm.js` is [Swarm Rebuild](https://github.com/DhvanilPatel/swarm-cursors) by Dhvanil Patel (standalone build), a tribute to Swarm by [Joel Califa](https://joelcalifa.com). Neither project has a published licence; check with the authors before reusing that file.
-- Hand tracking: MediaPipe Hand Landmarker (Apache-2.0); the approach follows [chrisoh-zip/hand-tracking-model](https://github.com/chrisoh-zip/hand-tracking-model).
+
+Hand tracking: MediaPipe Hand Landmarker (Apache-2.0); the approach follows [chrisoh-zip/hand-tracking-model](https://github.com/chrisoh-zip/hand-tracking-model).
