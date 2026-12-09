@@ -88,15 +88,20 @@ addEventListener('scroll', () => {
 
 // hand control: the camera and model are only loaded once it is switched on
 const handsBtn = $('#hands-toggle');
-let hands = null;
+let hands = null, attempt = 0;
 async function toggleHands() {
   if (hands) { hands.stop(); hands = null; handsBtn.classList.remove('is-on'); handsBtn.setAttribute('aria-pressed', 'false'); return; }
+  const mine = ++attempt;
   handsBtn.disabled = true;
+  // cancelling a start that is still loading frees the button at once
+  const onStop = () => { if (hands) toggleHands(); else if (attempt === mine) { attempt++; handsBtn.disabled = false; } };
   try {
     const { createHands } = await import('./hands.js');
-    hands = await createHands({ web: () => web, onStop: () => { if (hands) toggleHands(); }, debug: new URLSearchParams(location.search).has('handsdebug') });
+    const started = await createHands({ web: () => web, onStop, debug: new URLSearchParams(location.search).has('handsdebug') });
+    if (attempt !== mine) { started.stop(); return; }
+    hands = started;
     handsBtn.classList.add('is-on'); handsBtn.setAttribute('aria-pressed', 'true');
-  } catch { hands = null; } finally { handsBtn.disabled = false; }
+  } catch { /* createHands has already told the visitor why */ } finally { if (attempt === mine) handsBtn.disabled = false; }
 }
 handsBtn.addEventListener('click', toggleHands);
 
