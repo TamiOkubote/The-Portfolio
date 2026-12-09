@@ -41,34 +41,37 @@ function stopPlay() { if (playing) { cancelAnimationFrame(playing); playing = nu
 $('#intro-play').addEventListener('click', () => {
   if (playing) return stopPlay();
   const sec = $('#intro');
-  const start = scrollY, end = sec.offsetTop + sec.offsetHeight - innerHeight;
-  if (end - start < 50) { scrollTo(0, 0); return; }
+  const end = sec.offsetTop + sec.offsetHeight - innerHeight;
+  const start = end - scrollY < 50 ? sec.offsetTop : scrollY;
   const dur = 26000 * ((end - start) / (sec.offsetHeight - innerHeight)), t0 = performance.now();
   $('#intro-play').textContent = 'Pause';
   const step = (now) => {
     const t = Math.min(1, (now - t0) / dur);
-    scrollTo(0, start + (end - start) * t);
+    scrollTo({ top: start + (end - start) * t, behavior: 'instant' });
     playing = t < 1 ? requestAnimationFrame(step) : null;
     if (!playing) $('#intro-play').textContent = 'Replay intro';
   };
   playing = requestAnimationFrame(step);
 });
-for (const ev of ['wheel', 'touchstart', 'keydown']) addEventListener(ev, stopPlay, { passive: true });
+for (const ev of ['wheel', 'touchstart']) addEventListener(ev, stopPlay, { passive: true });
+addEventListener('keydown', (e) => { if (e.target !== $('#intro-play')) stopPlay(); });
+$('#intro-skip').addEventListener('click', stopPlay);
 
 // CV: load the page into the frame when it scrolls into view, so the swarm starts on cue
 const frame = $('#cv-frame');
-new IntersectionObserver(([e], io) => {
+const cvObserver = new IntersectionObserver(([e], io) => {
   if (!e.isIntersecting) return;
   io.disconnect();
   frame.src = 'cv.html?swarm=1';
-}, { threshold: 0.35 }).observe(frame);
+}, { threshold: 0.35 });
+cvObserver.observe(frame);
 $('#cv-replay').addEventListener('click', () => {
   const w = frame.contentWindow;
   if (w && w.SwarmRebuild) { w.scrollTo(0, 0); w.SwarmRebuild.restart(); } else frame.src = 'cv.html?swarm=1';
 });
 $('#cv-skip').addEventListener('click', () => {
   const w = frame.contentWindow;
-  if (w && w.SwarmRebuild && w.SwarmRebuild.isActive) w.SwarmRebuild.stop(true); else if (!frame.src) frame.src = 'cv.html';
+  if (w && w.SwarmRebuild && w.SwarmRebuild.isActive) w.SwarmRebuild.stop(true); else if (!frame.src) { cvObserver.disconnect(); frame.src = 'cv.html'; }
 });
 
 document.querySelectorAll('[data-email]').forEach((a) => { a.href = 'mailto:' + PROFILE.email; });
