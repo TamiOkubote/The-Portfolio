@@ -163,7 +163,10 @@ export async function createHands({ web, onStop, debug = false }) {
     const el = clickableAt(x, y);
     if (el) { el.click(); toast('Click: ' + (el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) || el.getAttribute('aria-label') || el.tagName.toLowerCase())); return; }
     const w = overWeb(x, y);
-    if (w) w.tapAt(x, y); else getSelection().removeAllRanges();
+    if (w) return w.tapAt(x, y);
+    getSelection().removeAllRanges();
+    const under = deepAt(x, y);
+    if (under && under.ownerDocument !== document) under.ownerDocument.getSelection().removeAllRanges();
   }
 
   // ---- per-hand state
