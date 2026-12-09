@@ -399,7 +399,7 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
     const placed = [];
     nodes.map((n, i) => i)
       .filter((i) => labels[i].style.display !== 'none' && labels[i].classList.contains('is-on'))
-      .sort((a, b) => (b === selected) - (a === selected) || screen[a].d - screen[b].d)
+      .sort((a, b) => (b === hover) - (a === hover) || (b === selected) - (a === selected) || screen[a].d - screen[b].d)
       .forEach((i) => {
         const s = screen[i], hw = nodes[i].title.length * 3.6 + 8;
         const hit = placed.some((q) => Math.abs(q.x - s.x) < q.hw + hw && Math.abs(q.ly - s.ly) < 20);
