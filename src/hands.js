@@ -211,7 +211,8 @@ export async function createHands({ web, onStop, debug = false }) {
       if (seenKeys.has(key)) key += i;
       seenKeys.add(key);
       const h = handFor(key);
-      if (h.pinch && now - h.seen > 120) h.pinch.moved = true; // tracking dropped out: not a click
+      if (h.pinch && h.missed && now - h.seen > 120) h.pinch.moved = true; // tracking dropped out: not a click
+      h.missed = false;
       h.seen = now;
       h.pts = lm.map((q) => ({ x: W / 2 + (0.5 - q.x) * vw * scale, y: H / 2 + (q.y - 0.5) * vh * scale, z: q.z || 0 }));
       const pose = readPose(res.worldLandmarks[i], lm.map((q) => ({ x: q.x * vw, y: q.y * vh })));
@@ -220,6 +221,7 @@ export async function createHands({ web, onStop, debug = false }) {
       h.cx = h.px((h.pts[0].x + h.pts[9].x) / 2, now); h.cy = h.py((h.pts[0].y + h.pts[9].y) / 2, now);
     });
     for (const h of hands.values()) {
+      if (h.seen !== now) h.missed = true;
       if (now - h.seen > 300) { endPinch(h, now, true); endFist(h); hands.delete(h.key); }
     }
     const live = [...hands.values()].filter((h) => h.seen === now);
