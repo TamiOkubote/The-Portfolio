@@ -15,7 +15,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; line-height: 1.02; mar
 #nav { position: fixed; inset: 0 0 auto 0; z-index: 50; display: flex; justify-content: space-between; align-items: center; padding: 16px 28px; transition: background .3s, border-color .3s; border-bottom: 1px solid transparent; }
 #nav.is-solid { background: rgba(6,7,12,.82); backdrop-filter: blur(12px); border-color: var(--line); }
 #nav .brand { font-family: var(--serif); font-size: 22px; text-decoration: none; }
-#nav nav { display: flex; gap: 22px; }
+#nav nav { display: flex; gap: 22px; margin-left: auto; }
 #nav nav a { text-decoration: none; font-size: 14px; color: #d5d9e6; }
 #nav nav a:hover { color: #fff; }
 
@@ -124,4 +124,33 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
   #web-labels { position: absolute; top: 0; left: 0; right: 0; }
   #web-panel { position: relative; inset: auto; width: auto; max-height: none; border-radius: 0; border: 0; border-top: 1px solid var(--line); }
   .zoom { bottom: auto; top: calc(62vh - 96px); }
+}
+
+/* ---- hand control */
+#hands-toggle { margin-left: 22px; font: 500 13px var(--sans); color: #d5d9e6; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+#hands-toggle:hover, #hands-toggle.hand-hover { color: #fff; border-color: rgba(255,255,255,.4); }
+#hands-toggle.is-on { color: #06121a; background: #5fe3ff; border-color: #5fe3ff; }
+#hands-toggle:disabled { opacity: .6; cursor: progress; }
+#hands-overlay { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 90; pointer-events: none; }
+#hands-hud { position: fixed; left: 16px; bottom: 16px; z-index: 91; width: 260px; padding: 10px; font: 12px/1.45 var(--sans); color: #d5f6ff; background: rgba(4,12,18,.86); border: 1px solid rgba(95,227,255,.35); border-radius: 14px; backdrop-filter: blur(10px); box-shadow: 0 0 24px rgba(95,227,255,.12); }
+#hands-hud video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border-radius: 8px; background: #000; opacity: .8; }
+#hands-hud.is-debug video { display: none; }
+#hands-hud p { margin: 0; }
+#hands-hud .hh-main { margin-top: 8px; }
+#hands-hud .hh-status { font-weight: 600; color: #fff; }
+#hands-hud .hh-note { color: #8fb6c4; }
+#hands-hud .hh-row { display: flex; gap: 6px; margin-top: 8px; }
+#hands-hud button { flex: 1; font: 500 12px var(--sans); color: #d5f6ff; background: rgba(95,227,255,.1); border: 1px solid rgba(95,227,255,.35); border-radius: 8px; padding: 5px 8px; cursor: pointer; }
+#hands-hud button:hover, #hands-hud button.hand-hover { background: rgba(95,227,255,.25); }
+#hands-hud .hh-legend { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid rgba(95,227,255,.2); }
+#hands-hud .hh-legend div + div { margin-top: 4px; }
+#hands-hud dt { font-weight: 600; color: #fff; }
+#hands-hud dd { margin: 0; color: #a9cbd6; }
+#hands-hud.is-compact .hh-legend, #hands-hud.is-compact video { display: none; }
+#hands-toast { position: fixed; left: 50%; top: 76px; z-index: 92; transform: translate(-50%, -8px); max-width: 90vw; padding: 7px 14px; font: 500 13px var(--sans); color: #06121a; background: #5fe3ff; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+#hands-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.hand-hover { outline: 2px solid #5fe3ff; outline-offset: 3px; border-radius: 6px; }
+@media (max-width: 820px) {
+  #hands-toggle { position: fixed; right: 12px; top: 56px; margin: 0; background: rgba(6,7,12,.8); }
+  #hands-hud { width: 200px; left: 8px; bottom: 8px; }
 }
