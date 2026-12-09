@@ -255,7 +255,8 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
     if (on) { wanderAt = 0; }
   }
   function wanderStep() {
-    const on = nodes.map((n, i) => i).filter((i) => !off.has(nodes[i].cat) && nodes[i].cat !== 'skill');
+    const live = nodes.map((n, i) => i).filter((i) => !off.has(nodes[i].cat));
+    const on = live.some((i) => nodes[i].cat !== 'skill') ? live.filter((i) => nodes[i].cat !== 'skill') : live;
     const home = off.has('work') ? on[Math.floor(Math.random() * on.length)] : index.get('gs');
     if (home === undefined) return setWander(false);
     let next;
@@ -392,7 +393,19 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
       el.style.transform = `translate(-50%, 0) translate(${s.x.toFixed(1)}px, ${(s.y + 10 + 380 * weight(n, i) / depth).toFixed(1)}px)`;
       el.style.setProperty('--depth', THREE.MathUtils.clamp(1.4 - depth / 230, 0.4, 1).toFixed(2));
       el.style.zIndex = String(1000 - Math.round(depth));
+      s.ly = s.y + 10 + 380 * weight(n, i) / depth; s.d = depth;
     });
+    // hide a label when a nearer one already covers its spot, so taps hit what they show
+    const placed = [];
+    nodes.map((n, i) => i)
+      .filter((i) => labels[i].style.display !== 'none' && labels[i].classList.contains('is-on'))
+      .sort((a, b) => (b === selected) - (a === selected) || screen[a].d - screen[b].d)
+      .forEach((i) => {
+        const s = screen[i], hw = nodes[i].title.length * 3.6 + 8;
+        const hit = placed.some((q) => Math.abs(q.x - s.x) < q.hw + hw && Math.abs(q.ly - s.ly) < 20);
+        labels[i].style.visibility = hit ? 'hidden' : '';
+        if (!hit) placed.push({ x: s.x, ly: s.ly, hw });
+      });
   }
 
   resize(); applyState(); renderPanel();
