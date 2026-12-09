@@ -112,7 +112,7 @@ export async function createHands({ web, onStop, debug = false }) {
     if (!alive) return;
     alive = false;
     cancelAnimationFrame(raf);
-    removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash);
+    removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash); removeEventListener('popstate', onPop);
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (landmarker) landmarker.close();
     setHover(null);
@@ -121,18 +121,29 @@ export async function createHands({ web, onStop, debug = false }) {
   }
 
   // ---- in-page history, so "back" never leaves the portfolio
-  let depth = 0, ahead = 0, popping = false;
-  function onHash() { if (popping) popping = false; else { depth++; ahead = 0; } }
+  // Each entry is stamped with its distance from the one hand control started on, so the
+  // browser's own Back and Forward buttons keep the count right.
+  const stamp = (i) => history.replaceState({ ...history.state, handsAt: i }, '');
+  const at = () => (history.state && history.state.handsAt) || 0;
+  let top = at();
+  stamp(top);
+  function onHash() {
+    if (history.state && history.state.handsAt !== undefined) return;
+    top = prevAt + 1; stamp(top);
+  }
+  let prevAt = top;
+  const onPop = () => { if (history.state && history.state.handsAt !== undefined) prevAt = at(); };
+  addEventListener('popstate', onPop);
   addEventListener('hashchange', onHash);
   function goBack() {
     const w = web();
     if (w && w.clearSelection()) return toast('Back to the whole web');
-    if (!depth) return toast('Nothing to go back to');
-    depth--; ahead++; popping = true; history.back(); toast('Back');
+    if (at() <= 0) return toast('Nothing to go back to');
+    history.back(); toast('Back');
   }
   function goForward() {
-    if (!ahead) return toast('Nothing to go forward to');
-    ahead--; depth++; popping = true; history.forward(); toast('Forward');
+    if (at() >= top) return toast('Nothing to go forward to');
+    history.forward(); toast('Forward');
   }
 
   // ---- hover
