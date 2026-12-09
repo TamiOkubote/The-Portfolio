@@ -92,8 +92,9 @@ export async function createHands({ web, onStop, debug = false }) {
   const video = hud.querySelector('video'), statusEl = hud.querySelector('.hh-status'), help = hud.querySelector('.hh-help');
   const setStatus = (t) => { if (statusEl.textContent !== t) statusEl.textContent = t; };
   help.addEventListener('click', () => help.setAttribute('aria-expanded', String(hud.classList.toggle('is-compact') === false)));
-  hud.querySelector('.hh-off').addEventListener('click', () => onStop());
-  const onKey = (e) => { if (e.key === 'Escape') onStop(); };
+  const quit = () => { cleanup(); onStop(); };
+  hud.querySelector('.hh-off').addEventListener('click', quit);
+  const onKey = (e) => { if (e.key === 'Escape') quit(); };
   addEventListener('keydown', onKey);
 
   let W = 0, H = 0;
@@ -108,6 +109,7 @@ export async function createHands({ web, onStop, debug = false }) {
   let stream = null, landmarker = null, alive = true, raf = 0;
   let vw = 640, vh = 480;
   function cleanup() {
+    if (!alive) return;
     alive = false;
     cancelAnimationFrame(raf);
     removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash);
@@ -329,8 +331,9 @@ export async function createHands({ web, onStop, debug = false }) {
     const options = (delegate) => ({ baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numHands: 2 });
     try { landmarker = await HandLandmarker.createFromOptions(fileset, options('GPU')); }
     catch { landmarker = await HandLandmarker.createFromOptions(fileset, options('CPU')); }
-    if (!alive) { cleanup(); return api; }
+    if (!alive) throw new Error('cancelled');
   } catch (err) {
+    if (!alive) { if (stream) stream.getTracks().forEach((t) => t.stop()); if (landmarker) landmarker.close(); throw err; }
     cleanup();
     toast(err && err.name === 'NotAllowedError' ? 'Camera access was blocked, so hand control is off' : 'Hand control could not start: ' + (err && err.message ? err.message : err));
     throw err;
