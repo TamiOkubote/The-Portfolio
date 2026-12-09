@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tami Okubote · Software Engineer, Equity Derivatives</title>
+  <meta name="description" content="Tami Okubote: Software Engineering Degree Apprentice at Goldman Sachs. Ex Mako Trading, G-Research." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231447ff'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <header id="nav">
+    <a class="brand" href="#intro">Tami Okubote</a>
+    <nav>
+      <a href="#about">About</a>
+      <a href="#cv">CV</a>
+      <a href="#web">Web</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <section id="intro" aria-label="Introduction">
+    <div class="sticky">
+      <canvas id="intro-canvas"></canvas>
+      <div id="intro-blue"></div>
+
+      <div id="intro-title">
+        <p class="eyebrow">Portfolio · London</p>
+        <h1>Tami Okubote</h1>
+        <p class="lede">Software Engineer DA @ Goldman Sachs, Equity Derivatives<br />Ex Mako Trading, G-Research</p>
+      </div>
+
+      <div id="intro-statements" aria-live="off"></div>
+
+      <div id="intro-caption">
+        <p class="num"><i id="cap-dot"></i><span id="cap-num"></span></p>
+        <h2 id="cap-title"></h2>
+        <p id="cap-role"></p>
+      </div>
+
+      <div id="intro-hint"><span></span>Scroll to step inside</div>
+      <button id="intro-play" type="button">Play intro</button>
+      <a id="intro-skip" href="#about">Skip intro</a>
+      <div class="bar"><div id="intro-progress"></div></div>
+    </div>
+  </section>
+
+  <main>
+    <section id="about" class="block">
+      <div class="about-grid">
+        <img src="avatar.png" alt="Tami Okubote" width="196" height="196" />
+        <div>
+          <p class="eyebrow">About</p>
+          <h2>Joined Goldman Sachs as an Engineering Degree Apprentice at 18.</h2>
+          <p>I work in the Equity Derivatives Structured Products Technology team, within the Global Banking and Markets division, while studying BSc Computer Science at Queen Mary University of London.</p>
+          <p>I'm interested in technology and the emerging fields of AI, machine and deep learning and NLP, and have recently picked up a growing interest in quantitative finance and financial markets. I also like to scroll on LinkedIn in my free time.</p>
+        </div>
+      </div>
+      <dl class="facts">
+        <div><dt>2 h → &lt;10 min</dt><dd>trade booking time at Goldman Sachs</dd></div>
+        <div><dt>1st of 20</dt><dd>Mako market-making competition, £20k PnL</dd></div>
+        <div><dt>1.37</dt><dd>Sharpe ratio on a G-Research strategy</dd></div>
+        <div><dt>4th</dt><dd>of 16 UK finalists, Viasat “Space for Good”</dd></div>
+      </dl>
+    </section>
+
+    <section id="cv" class="block wide">
+      <div class="head">
+        <div>
+          <p class="eyebrow">CV</p>
+          <h2>Watch a swarm rebuild my CV.</h2>
+          <p class="muted">The page below starts blank. A flock of cursors draws the boxes and types the text back in. Scroll inside it and they follow.</p>
+        </div>
+        <div class="actions">
+          <button id="cv-replay" type="button" class="btn">Replay rebuild</button>
+          <button id="cv-skip" type="button" class="btn ghost">Show finished CV</button>
+          <a class="btn ghost" href="cv.html" target="_blank" rel="noopener">Open full page ↗</a>
+        </div>
+      </div>
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>tami-okubote / cv</span></div>
+        <iframe id="cv-frame" title="Tami Okubote's CV, rebuilt by Swarm Rebuild" loading="lazy"></iframe>
+      </div>
+      <p class="credit">Animation by <a href="https://github.com/DhvanilPatel/swarm-cursors" target="_blank" rel="noopener">Swarm Rebuild</a> (Dhvanil Patel), a tribute to <a href="https://joelcalifa.com" target="_blank" rel="noopener">Swarm by Joel Califa</a>.</p>
+    </section>
+
+    <section id="web" class="block wide">
+      <div class="head">
+        <div>
+          <p class="eyebrow">The web</p>
+          <h2>None of it happened on its own.</h2>
+          <p class="muted">Work, competitions, hackathons, projects and skills, tied together by the threads between them. Every thread says why two things belong together.</p>
+        </div>
+        <div class="actions">
+          <button id="web-wander" type="button" class="btn">Wander</button>
+          <button id="web-reset" type="button" class="btn ghost">Whole web</button>
+        </div>
+      </div>
+      <div id="web-chips" class="chips" aria-label="Strands"></div>
+      <div id="web-stage">
+        <canvas id="web-canvas"></canvas>
+        <div id="web-labels"></div>
+        <aside id="web-panel"></aside>
+        <div class="zoom"><button id="web-in" type="button" aria-label="Zoom in">+</button><button id="web-out" type="button" aria-label="Zoom out">−</button></div>
+      </div>
+    </section>
+
+    <section id="contact" class="block">
+      <p class="eyebrow">Contact</p>
+      <h2>Say hello.</h2>
+      <div class="links">
+        <a data-email href="#">tamiokubote64@gmail.com</a>
+        <a href="https://www.linkedin.com/in/tami-okubote-8b3087281" target="_blank" rel="noopener">LinkedIn ↗</a>
+        <a href="https://github.com/TamiOkubote" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </section>
+  </main>
+  <footer>© 2026 Tami Okubote</footer>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
