@@ -177,8 +177,7 @@ export async function createHands({ web, onStop, debug = false }) {
     const w = overWeb(x, y);
     if (w) return w.tapAt(x, y);
     getSelection().removeAllRanges();
-    const under = deepAt(x, y);
-    if (under && under.ownerDocument !== document) under.ownerDocument.getSelection().removeAllRanges();
+    frames.forEach((f) => { try { f.contentDocument.getSelection().removeAllRanges(); } catch { /* cross-origin */ } });
   }
 
   // ---- per-hand state
