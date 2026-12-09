@@ -64,6 +64,7 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
   camera.position.set(0, 18, 112);
   const controls = new OrbitControls(camera, canvas);
+  canvas.style.touchAction = 'pan-y';
   controls.enableDamping = true;
   controls.enableZoom = false;
   controls.enablePan = false;
@@ -254,13 +255,16 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
     if (on) { wanderAt = 0; }
   }
   function wanderStep() {
+    const on = nodes.map((n, i) => i).filter((i) => !off.has(nodes[i].cat) && nodes[i].cat !== 'skill');
+    const home = off.has('work') ? on[Math.floor(Math.random() * on.length)] : index.get('gs');
+    if (home === undefined) return setWander(false);
     let next;
-    if (selected < 0) next = index.get('gs');
+    if (selected < 0) next = home;
     else {
       const opts = neighbours[selected].filter((x) => !off.has(nodes[x.i].cat));
       const major = opts.filter((x) => nodes[x.i].cat !== 'skill');
       const pool = major.length && Math.random() < 0.8 ? major : opts;
-      next = pool.length ? pool[Math.floor(Math.random() * pool.length)].i : index.get('gs');
+      next = pool.length ? pool[Math.floor(Math.random() * pool.length)].i : home;
     }
     select(next, false);
   }
