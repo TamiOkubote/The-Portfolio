@@ -53,8 +53,11 @@ $('#intro-play').addEventListener('click', () => {
   };
   playing = requestAnimationFrame(step);
 });
-for (const ev of ['wheel', 'touchstart']) addEventListener(ev, stopPlay, { passive: true });
-addEventListener('keydown', (e) => { if (e.target !== $('#intro-play')) stopPlay(); });
+// any other input hands control back; presses on the play button itself are left to its click handler
+const onPlayBtn = (e) => e.target === $('#intro-play');
+addEventListener('wheel', stopPlay, { passive: true });
+addEventListener('touchstart', (e) => { if (!onPlayBtn(e)) stopPlay(); }, { passive: true });
+addEventListener('keydown', (e) => { if (!(onPlayBtn(e) && (e.key === 'Enter' || e.key === ' '))) stopPlay(); });
 $('#intro-skip').addEventListener('click', stopPlay);
 
 // CV: load the page into the frame when it scrolls into view, so the swarm starts on cue
