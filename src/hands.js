@@ -49,9 +49,14 @@ function clickableAt(x, y) {
   return null;
 }
 function caretAt(x, y) {
+  let doc = document;
+  const top = document.elementFromPoint(x, y);
+  if (top && top.tagName === 'IFRAME') {
+    try { if (top.contentDocument) { const r = top.getBoundingClientRect(); doc = top.contentDocument; x -= r.left; y -= r.top; } } catch { /* cross-origin */ }
+  }
   let node, offset;
-  if (document.caretPositionFromPoint) { const c = document.caretPositionFromPoint(x, y); if (c) { node = c.offsetNode; offset = c.offset; } }
-  else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { node = r.startContainer; offset = r.startOffset; } }
+  if (doc.caretPositionFromPoint) { const c = doc.caretPositionFromPoint(x, y); if (c) { node = c.offsetNode; offset = c.offset; } }
+  else if (doc.caretRangeFromPoint) { const r = doc.caretRangeFromPoint(x, y); if (r) { node = r.startContainer; offset = r.startOffset; } }
   if (!node || node.nodeType !== Node.TEXT_NODE) return null;
   const box = node.parentElement.getBoundingClientRect();
   if (x < box.left - 8 || x > box.right + 8 || y < box.top - 8 || y > box.bottom + 8) return null;
@@ -235,7 +240,7 @@ export async function createHands({ web, onStop, debug = false }) {
         if (p.mode === 'orbit') { const w = web(); if (w) w.orbit(h.x - p.lx, h.y - p.ly); }
         if (p.mode === 'select') {
           const c = caretAt(h.x, h.y);
-          if (c) getSelection().setBaseAndExtent(p.anchor.node, p.anchor.offset, c.node, c.offset);
+          if (c && c.node.ownerDocument === p.anchor.node.ownerDocument) c.node.ownerDocument.getSelection().setBaseAndExtent(p.anchor.node, p.anchor.offset, c.node, c.offset);
         }
         p.lx = h.x; p.ly = h.y;
       }
