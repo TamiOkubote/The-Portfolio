@@ -117,7 +117,7 @@ export async function createHands({ web, onStop, debug = false }) {
     if (!alive) return;
     alive = false;
     cancelAnimationFrame(raf);
-    removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash); removeEventListener('popstate', onPop);
+    removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('hashchange', onHash);
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (landmarker) landmarker.close();
     setHover(null);
@@ -132,13 +132,11 @@ export async function createHands({ web, onStop, debug = false }) {
   const at = () => (history.state && history.state.handsAt) || 0;
   let top = at();
   stamp(top);
-  function onHash() {
-    if (history.state && history.state.handsAt !== undefined) return;
-    top = prevAt + 1; stamp(top);
-  }
   let prevAt = top;
-  const onPop = () => { if (history.state && history.state.handsAt !== undefined) prevAt = at(); };
-  addEventListener('popstate', onPop);
+  function onHash() {
+    if (history.state && history.state.handsAt !== undefined) { prevAt = at(); return; }
+    top = prevAt + 1; stamp(top); prevAt = top;
+  }
   addEventListener('hashchange', onHash);
   function goBack() {
     const w = web();
@@ -339,6 +337,7 @@ export async function createHands({ web, onStop, debug = false }) {
     setStatus('Waiting for camera permission…');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser cannot open the camera here');
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    if (!alive) throw new Error('cancelled');
     video.srcObject = stream;
     await video.play();
     vw = video.videoWidth || vw; vh = video.videoHeight || vh;
