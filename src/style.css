@@ -132,7 +132,7 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
 #hands-toggle.is-on { color: #06121a; background: #5fe3ff; border-color: #5fe3ff; }
 #hands-toggle:disabled { opacity: .6; cursor: progress; }
 #hands-overlay { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 90; pointer-events: none; }
-#hands-hud { position: fixed; left: 16px; bottom: 16px; z-index: 91; width: 260px; padding: 10px; font: 12px/1.45 var(--sans); color: #d5f6ff; background: rgba(4,12,18,.86); border: 1px solid rgba(95,227,255,.35); border-radius: 14px; backdrop-filter: blur(10px); box-shadow: 0 0 24px rgba(95,227,255,.12); }
+#hands-hud { position: fixed; left: 16px; bottom: 16px; z-index: 91; width: 260px; padding: 10px; font: 12px/1.45 var(--sans); color: #d5f6ff; background: rgba(4,12,18,.86); border: 1px solid rgba(95,227,255,.35); border-radius: 14px; backdrop-filter: blur(10px); box-shadow: 0 0 24px rgba(95,227,255,.12); pointer-events: none; }
 #hands-hud video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border-radius: 8px; background: #000; opacity: .8; }
 #hands-hud.is-debug video { display: none; }
 #hands-hud p { margin: 0; }
@@ -140,7 +140,7 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
 #hands-hud .hh-status { font-weight: 600; color: #fff; }
 #hands-hud .hh-note { color: #8fb6c4; }
 #hands-hud .hh-row { display: flex; gap: 6px; margin-top: 8px; }
-#hands-hud button { flex: 1; font: 500 12px var(--sans); color: #d5f6ff; background: rgba(95,227,255,.1); border: 1px solid rgba(95,227,255,.35); border-radius: 8px; padding: 5px 8px; cursor: pointer; }
+#hands-hud button { pointer-events: auto; flex: 1; font: 500 12px var(--sans); color: #d5f6ff; background: rgba(95,227,255,.1); border: 1px solid rgba(95,227,255,.35); border-radius: 8px; padding: 5px 8px; cursor: pointer; }
 #hands-hud button:hover, #hands-hud button.hand-hover { background: rgba(95,227,255,.25); }
 #hands-hud .hh-legend { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid rgba(95,227,255,.2); }
 #hands-hud .hh-legend div + div { margin-top: 4px; }
