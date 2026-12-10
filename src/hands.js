@@ -211,7 +211,7 @@ export async function createHands({ web, onStop, debug = false }) {
     h.pinch = { t0: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null };
     const t = h.taps;
     if (!t || !t.n || now - t.t > DOUBLE || Math.hypot(h.x - t.x, h.y - t.y) > TAP_DRIFT * 2) { h.taps = { n: 0, x: h.x, y: h.y, t: now }; return; }
-    if (t.n === 1) { caption('Pinch twice', tap(t.x, t.y)); h.flash = now; }
+    if (t.n === 1) { caption('Pinch twice', tap(h.x, h.y)); h.flash = now; }
     if (t.n >= 1) { h.pinch.moved = true; h.pinch.mode = 'none'; t.n = 2; t.t = now; }
   }
   function endPinch(h, now, cancelled) {
