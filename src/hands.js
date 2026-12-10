@@ -241,11 +241,12 @@ export async function createHands({ web, onStop, debug = false }) {
       h.seen = now;
       h.pts = lm.map((q) => ({ x: W / 2 + (0.5 - q.x) * vw * scale, y: H / 2 + (q.y - 0.5) * vh * scale, z: q.z || 0 }));
       const pose = readPose(res.worldLandmarks[i], lm.map((q) => ({ x: q.x * vw, y: q.y * vh })));
+      const was = { t: now, x: h.x, y: h.y }; // the ring as last drawn in the stance being left
       h.x = h.sx((h.pts[4].x + h.pts[8].x) / 2, now); h.y = h.sy((h.pts[4].y + h.pts[8].y) / 2, now);
       h.cx = h.px((h.pts[0].x + h.pts[9].x) / 2, now); h.cy = h.py((h.pts[0].y + h.pts[9].y) / 2, now);
       h.size = pose ? pose.size : 0;
       const pinching = h.isPinch(pose, now), stance = h.stanceOf(pose, now);
-      if (stance !== h.stance) { h.left[h.stance] = { t: now, x: h.x, y: h.y }; h.stance = stance; h.since = now; h.grabbed = false; }
+      if (stance !== h.stance) { h.left[h.stance] = was; h.stance = stance; h.since = now; h.grabbed = false; }
       h.gesture = pinching ? 'pinch' : stance;
     });
     for (const h of hands.values()) {
