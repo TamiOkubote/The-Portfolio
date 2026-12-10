@@ -16,7 +16,7 @@ Content lives in `src/data.js` (intro statements, web nodes and threads) and `pu
 |---|---|---|
 | Pinch twice | Tap thumb and index finger together twice | Clicks what the ring is on |
 | Push out | Both open palms near your chest, then push them towards the camera | The web zooms out; an open light closes and the whole web comes back |
-| Grab in | An open hand held out, then curled closed and pulled back, like "come here" | The web zooms in on the light under your hand |
+| Grab in | An open hand held out, then curled closed and pulled back, like "come here" | The web zooms in on the light nearest the ring |
 | Swipe up | Fingers pointing down, then flicked up | The page scrolls up |
 | Swipe down | Fingers pointing up, then flicked down | The page scrolls down |
 | Pinch, hold and drag | | Over text: select it. Over the web: turn it |

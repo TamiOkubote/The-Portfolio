@@ -23,7 +23,7 @@ const PUSH = 1.3;         // how much both hands must grow on screen to count as
 const LEGEND = [
   ['Pinch twice', 'Tap thumb and index finger together twice.', 'Clicks what the ring is on. The ring fills after the first pinch and flashes on the click.'],
   ['Push out', 'Hold both open palms near your chest, then push them towards the camera.', 'The web zooms out. If a light is open, it closes and the whole web comes back.'],
-  ['Grab in', 'Hold an open hand out, then curl it closed and pull it back, like "come here".', 'The web zooms in on the light under your hand.'],
+  ['Grab in', 'Hold an open hand out, then curl it closed and pull it back, like "come here".', 'The web zooms in on the light nearest the ring.'],
   ['Swipe up', 'Point your fingers down, then flick them up.', 'The page scrolls up.'],
   ['Swipe down', 'Point your fingers up, then flick them down.', 'The page scrolls down.'],
   ['Also', 'Pinch, hold and drag.', 'Selects text, or turns the web.'],
@@ -241,7 +241,7 @@ export async function createHands({ web, onStop, debug = false }) {
       h.cx = h.px((h.pts[0].x + h.pts[9].x) / 2, now); h.cy = h.py((h.pts[0].y + h.pts[9].y) / 2, now);
       h.size = pose ? pose.size : 0;
       const pinching = h.isPinch(pose, now), stance = h.stanceOf(pose, now);
-      if (stance !== h.stance) { h.left[h.stance] = { t: now, x: h.cx, y: h.cy }; h.stance = stance; h.since = now; h.grabbed = false; }
+      if (stance !== h.stance) { h.left[h.stance] = { t: now, x: h.x, y: h.y }; h.stance = stance; h.since = now; h.grabbed = false; }
       h.gesture = pinching ? 'pinch' : stance;
     });
     for (const h of hands.values()) {
