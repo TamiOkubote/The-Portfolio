@@ -12,13 +12,16 @@ Content lives in `src/data.js` (intro statements, web nodes and threads) and `pu
 
 "Hand control" in the header turns the camera on and lets the page be driven by hand. Video never leaves the browser.
 
-| Gesture | Action |
-|---|---|
-| Pinch (thumb and index together, then apart) | Click what the ring is on |
-| Pinch and drag | Over text: select it. Over the web: turn it |
-| Two-hand pinch, pull apart or together | Zoom the web |
-| Grab (fist) and move up or down | Scroll |
-| Open-palm swipe left / right | Back / forward |
+| Gesture | How to do it | What happens |
+|---|---|---|
+| Pinch twice | Tap thumb and index finger together twice | Clicks what the ring is on |
+| Push out | Both open palms near your chest, then push them towards the camera | The web zooms out; an open light closes and the whole web comes back |
+| Grab in | An open hand held out, then curled closed and pulled back, like "come here" | The web zooms in on the light under your hand |
+| Swipe up | Fingers pointing down, then flicked up | The page scrolls up |
+| Swipe down | Fingers pointing up, then flicked down | The page scrolls down |
+| Pinch, hold and drag | | Over text: select it. Over the web: turn it |
+
+Each gesture shows a subtitle at the bottom of the screen naming it and what it did.
 
 `?handsdebug` starts it without a camera and exposes `window.__hands.feed(result)` for scripted checks.
 
