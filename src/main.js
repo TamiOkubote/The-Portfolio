@@ -8,6 +8,7 @@ import { PROFILE } from './data.js';
 
 const $ = (s) => document.querySelector(s);
 
+let web = null;
 async function boot() {
   try {
     await Promise.all([
@@ -29,7 +30,7 @@ async function boot() {
     },
   });
 
-  createWeb({
+  web = createWeb({
     canvas: $('#web-canvas'), wrap: $('#web-stage'), labelsEl: $('#web-labels'), panel: $('#web-panel'), chipsEl: $('#web-chips'),
     btnWander: $('#web-wander'), btnReset: $('#web-reset'), btnIn: $('#web-in'), btnOut: $('#web-out'),
   });
@@ -59,6 +60,7 @@ addEventListener('wheel', stopPlay, { passive: true });
 addEventListener('touchstart', (e) => { if (!onPlayBtn(e)) stopPlay(); }, { passive: true });
 addEventListener('keydown', (e) => { if (!(onPlayBtn(e) && (e.key === 'Enter' || e.key === ' '))) stopPlay(); });
 $('#intro-skip').addEventListener('click', stopPlay);
+addEventListener('hands:scroll', stopPlay);
 
 // CV: load the page into the frame when it scrolls into view, so the swarm starts on cue
 const frame = $('#cv-frame');
@@ -83,5 +85,24 @@ addEventListener('scroll', () => {
   const sec = $('#intro');
   nav.classList.toggle('is-solid', scrollY > sec.offsetTop + sec.offsetHeight - innerHeight - 4);
 }, { passive: true });
+
+// hand control: the camera and model are only loaded once it is switched on
+const handsBtn = $('#hands-toggle');
+let hands = null, attempt = 0;
+async function toggleHands() {
+  if (hands) { hands.stop(); hands = null; handsBtn.classList.remove('is-on'); handsBtn.setAttribute('aria-pressed', 'false'); return; }
+  const mine = ++attempt;
+  handsBtn.disabled = true;
+  // cancelling a start that is still loading frees the button at once
+  const onStop = () => { if (hands) toggleHands(); else if (attempt === mine) { attempt++; handsBtn.disabled = false; } };
+  try {
+    const { createHands } = await import('./hands.js');
+    const started = await createHands({ web: () => web, onStop, debug: new URLSearchParams(location.search).has('handsdebug') });
+    if (attempt !== mine) { started.stop(); return; }
+    hands = started;
+    handsBtn.classList.add('is-on'); handsBtn.setAttribute('aria-pressed', 'true');
+  } catch { /* createHands has already told the visitor why */ } finally { if (attempt === mine) handsBtn.disabled = false; }
+}
+handsBtn.addEventListener('click', toggleHands);
 
 boot();

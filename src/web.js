@@ -305,17 +305,20 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
   }
   let down = null;
   canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; fly.on = false; });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+  function tapAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const i = pick(e.clientX - rect.left, e.clientY - rect.top);
+    const i = pick(clientX - rect.left, clientY - rect.top);
     if (i >= 0) select(i, true); else if (selected >= 0) select(-1, true);
-  });
-  canvas.addEventListener('pointermove', (e) => {
+  }
+  function hoverAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const i = pick(e.clientX - rect.left, e.clientY - rect.top);
+    const i = pick(clientX - rect.left, clientY - rect.top);
     if (i !== hover) { hover = i; canvas.style.cursor = i >= 0 ? 'pointer' : 'grab'; applyState(); }
+  }
+  canvas.addEventListener('pointerup', (e) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 5) tapAt(e.clientX, e.clientY);
   });
+  canvas.addEventListener('pointermove', (e) => hoverAt(e.clientX, e.clientY));
   canvas.addEventListener('pointerleave', () => { if (hover >= 0) { hover = -1; applyState(); } });
 
   function resize() {
@@ -410,5 +413,22 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
 
   resize(); applyState(); renderPanel();
   requestAnimationFrame(frame);
-  return { select: (id) => select(index.get(id), true) };
+  // entry points for input that is not a pointer (the hand controller)
+  const orb = new THREE.Spherical(), arm = new THREE.Vector3();
+  function moveCamera(change) {
+    fly.on = false; setWander(false);
+    orb.setFromVector3(arm.copy(camera.position).sub(controls.target));
+    change(orb);
+    orb.phi = THREE.MathUtils.clamp(orb.phi, 0.15, Math.PI - 0.15);
+    orb.radius = THREE.MathUtils.clamp(orb.radius, 20, 230);
+    camera.position.copy(controls.target).add(arm.setFromSpherical(orb));
+  }
+  return {
+    canvas,
+    select: (id) => select(index.get(id), true),
+    tapAt, hoverAt,
+    orbit: (dx, dy) => moveCamera((o) => { o.theta -= dx * 0.006; o.phi -= dy * 0.006; }),
+    zoomBy: (f) => moveCamera((o) => { o.radius *= f; }),
+    clearSelection: () => { if (selected < 0) return false; select(-1, true); return true; },
+  };
 }

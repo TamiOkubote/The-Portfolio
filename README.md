@@ -8,6 +8,22 @@ Scroll-driven 3D intro, a CV rebuilt live by a cursor swarm, and a 3D web of con
 
 Content lives in `src/data.js` (intro statements, web nodes and threads) and `public/cv.html` (the CV page).
 
+## Hand control
+
+"Hand control" in the header turns the camera on and lets the page be driven by hand. Video never leaves the browser.
+
+| Gesture | Action |
+|---|---|
+| Pinch (thumb and index together, then apart) | Click what the ring is on |
+| Pinch and drag | Over text: select it. Over the web: turn it |
+| Two-hand pinch, pull apart or together | Zoom the web |
+| Grab (fist) and move up or down | Scroll |
+| Open-palm swipe left / right | Back / forward |
+
+`?handsdebug` starts it without a camera and exposes `window.__hands.feed(result)` for scripted checks.
+
 ## Credits
 
 `public/swarm.js` is [Swarm Rebuild](https://github.com/DhvanilPatel/swarm-cursors) by Dhvanil Patel (standalone build), a tribute to Swarm by [Joel Califa](https://joelcalifa.com). Neither project has a published licence; check with the authors before reusing that file.
+
+Hand tracking: MediaPipe Hand Landmarker (Apache-2.0); the approach follows [chrisoh-zip/hand-tracking-model](https://github.com/chrisoh-zip/hand-tracking-model).
