@@ -293,8 +293,8 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
   // ---- picking
   const v = new THREE.Vector3();
   const screen = nodes.map(() => ({ x: 0, y: 0, z: 0, ok: false }));
-  function pick(cx, cy) {
-    let best = -1, bd = 26;
+  function pick(cx, cy, reach = 26) {
+    let best = -1, bd = reach;
     nodes.forEach((n, i) => {
       const s = screen[i];
       if (!s.ok || level[i] < 0.1) return;
@@ -309,6 +309,7 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
     const rect = canvas.getBoundingClientRect();
     const i = pick(clientX - rect.left, clientY - rect.top);
     if (i >= 0) select(i, true); else if (selected >= 0) select(-1, true);
+    return i >= 0 ? nodes[i].title : null;
   }
   function hoverAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
@@ -429,6 +430,13 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
     tapAt, hoverAt,
     orbit: (dx, dy) => moveCamera((o) => { o.theta -= dx * 0.006; o.phi -= dy * 0.006; }),
     zoomBy: (f) => moveCamera((o) => { o.radius *= f; }),
-    clearSelection: () => { if (selected < 0) return false; select(-1, true); return true; },
+    // zoom in on the node nearest a point, or just closer when none is near; returns the node's title
+    zoomInAt: (clientX, clientY) => {
+      const rect = canvas.getBoundingClientRect(), i = pick(clientX - rect.left, clientY - rect.top, 110);
+      if (i < 0 || i === selected) { setWander(false); zoom(0.65); return null; }
+      select(i, true); return nodes[i].title;
+    },
+    // step back: close the open node if there is one ('all'), otherwise move the camera away ('out')
+    zoomOut: () => { setWander(false); if (selected >= 0) { select(-1, true); return 'all'; } zoom(1.5); return 'out'; },
   };
 }

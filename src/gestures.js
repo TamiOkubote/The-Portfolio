@@ -9,44 +9,66 @@ function angle(a, b, c) {
   return Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / n))) * 180 / Math.PI;
 }
 
-// `world` is metric 3D, `image` the same landmarks in pixels. World depth is noisy when the palm
-// faces the camera, so each rule also accepts the 2D evidence.
-// Returns { gap, fist, palm }; gap is the thumb-to-index distance in palm lengths.
+// `world` is metric 3D, `image` the same landmarks in camera pixels (y down). World depth is noisy
+// when the palm faces the camera, so the palm rule also accepts the 2D evidence.
+// Returns:
+//   gap   thumb-to-index distance in palm lengths
+//   open  how far the four fingertips are from the wrist, in knuckle distances (about 1.7 open, 0.9 curled)
+//   rest  the same for middle, ring and little finger only (the index bends in a pinch)
+//   up    how far the fingertips sit above (+) or below (-) the knuckles on screen, in hand sizes
+//   size  the hand's size on screen in pixels; it grows as the hand nears the camera
+//   palm  true for a flat open hand
 export function readPose(world, image) {
   const scale = dist(world[0], world[9]);
   if (!(scale > 1e-6)) return null;
   const flat = image && image.map((q) => ({ x: q.x, y: q.y }));
   const flatScale = flat ? dist(flat[0], flat[9]) : 0;
-  let extended = 0, folded = 0;
-  for (const [mcp, pip, tip] of FINGERS) {
+  const size = flat ? Math.max(flatScale, dist(flat[5], flat[17])) : 0;
+  let extended = 0, open = 0, rest = 0, up = 0;
+  FINGERS.forEach(([mcp, pip, tip], k) => {
     const bend = angle(world[mcp], world[pip], world[tip]);
     const reach = dist(world[tip], world[0]) / Math.max(dist(world[pip], world[0]), 1e-6);
     const bend2 = flatScale ? angle(flat[mcp], flat[pip], flat[tip]) : 0;
     if (reach > 1.15 && (bend > 150 || (bend > 135 && bend2 > 160))) extended++;
-    if (bend < 125 && reach < 1.12) folded++;
-  }
+    const o = dist(world[tip], world[0]) / Math.max(dist(world[mcp], world[0]), 1e-6);
+    open += o / 4;
+    if (k) rest += o / 3;
+    if (size > 1e-6) up += (flat[mcp].y - flat[tip].y) / size / 4;
+  });
   const gap3 = dist(world[4], world[8]) / scale;
   const gap2 = flatScale > 1e-6 ? dist(flat[4], flat[8]) / flatScale : Infinity;
   const gap = gap2 < 0.22 && gap3 < 0.85 ? Math.min(gap2, gap3) : gap3;
-  const thumbOut = angle(world[2], world[3], world[4]) > 145 && dist(world[4], world[5]) / scale > 0.5;
-  return { gap, fist: folded === 4 && !thumbOut, palm: extended === 4 && gap > 0.5 };
+  return { gap, open, rest, up, size, palm: extended === 4 && gap > 0.5 };
 }
 
-// Turns per-frame poses into a steady gesture: 'pinch' | 'fist' | 'palm' | null.
-// A pinch is entered quickly and held with hysteresis so a drag does not drop out.
-export function createLatch() {
-  let label = null, cand = null, since = 0, seen = 0;
+// A pinch is thumb and index touching while the other fingers stay out of a fist. It is entered
+// and left quickly, with a little hysteresis, so two pinches in a row read as two.
+export function createPinch() {
+  let on = false, cand = false, since = 0;
+  return (pose, now) => {
+    const raw = !!pose && pose.rest > 1.25 && pose.up > -0.3 && pose.gap < (on ? 0.28 : 0.2);
+    if (raw !== cand) { cand = raw; since = now; }
+    if (raw !== on && now - since >= (raw ? 30 : 45)) on = raw;
+    if (!pose) on = false;
+    return on;
+  };
+}
+
+// The hand's stance, steadied over a couple of frames:
+//   'up'      open hand, fingers pointing up
+//   'down'    fingers hanging below the knuckles
+//   'closed'  fingers curled in towards the palm
+export function createStance() {
+  let label = null, cand = null, since = 0;
   return (pose, now) => {
     let raw = null;
     if (pose) {
-      if (label === 'pinch' ? pose.gap < 0.5 : pose.gap < 0.3 && !pose.fist) raw = 'pinch';
-      else if (pose.fist) raw = 'fist';
-      else if (pose.palm) raw = 'palm';
+      if (pose.up < -0.6) raw = 'down';
+      else if (pose.open > 1.42 && pose.up > 0.5) raw = 'up';
+      else if (pose.open < 1.2 && pose.up > -0.45 && pose.up < 0.6) raw = 'closed';
     }
     if (raw !== cand) { cand = raw; since = now; }
-    if (raw && raw === label) seen = now;
-    if (raw && now - since >= (raw === 'pinch' ? 60 : 140)) { label = raw; seen = now; }
-    if (now - seen > 160) label = null;
+    if (raw !== label && now - since >= 40) label = raw;
     return label;
   };
 }

@@ -1,33 +1,41 @@
 // Hand control: reads the camera with MediaPipe's Hand Landmarker, draws the hands as a
-// hologram over the page and turns gestures into scrolling, clicks, selection and zoom.
+// wireframe hologram over the page and turns gestures into clicks, scrolling, zoom and selection.
 import { HandLandmarker } from '@mediapipe/tasks-vision';
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url';
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
-import { readPose, createLatch, createSmoother } from './gestures.js';
+import { readPose, createPinch, createStance, createSmoother } from './gestures.js';
 
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
-const TIPS = [4, 8, 12, 16, 20];
-const TINT = { pinch: '#fff3c4', fist: '#7aa2ff', palm: '#8dffcf', null: '#5fe3ff' };
-const NAME = { pinch: 'Pinch', fist: 'Grab', palm: 'Open palm', null: 'Tracking' };
+// finger chains from the palm outwards, and how thick each is at its base (in palm lengths)
+const CHAINS = [[[1, 2, 3, 4], 0.2], [[5, 6, 7, 8], 0.155], [[9, 10, 11, 12], 0.16], [[13, 14, 15, 16], 0.15], [[17, 18, 19, 20], 0.13]];
+const TINT = { pinch: '#eaf7ff', closed: '#8fb4ff', down: '#57d0ff', up: '#57d0ff', null: '#57d0ff' };
+const NAME = { pinch: 'Pinch', closed: 'Closed hand', down: 'Fingers down', up: 'Open hand', null: 'Tracking' };
 const CLICKABLE = 'a[href], button, [role="button"], input, select, textarea, summary, label';
-const REACH = 1.3;      // the middle of the camera frame covers the whole window
-const DRAG_START = 22;  // px a pinch may drift and still count as a click
-const SCROLL_GAIN = 2.4;
+const REACH = 1.3;        // the middle of the camera frame covers the whole window
+const DRAG_START = 22;    // px a pinch may drift before it becomes a drag
+const TAP_DRIFT = 70;     // px the ring may move during one quick pinch of a click
+const DOUBLE = 800;       // ms allowed between the two pinches of a click
+const FLICK = 450;        // ms a hand may take to turn over in a swipe
+const SWIPE_RESET = 1100; // ms in which the hand may return to where a swipe started
+const PUSH = 1.3;         // how much both hands must grow on screen to count as a push
 
+// [name, how to do it, what happens on screen]
 const LEGEND = [
-  ['Pinch', 'thumb and index together, then apart: click what the ring is on'],
-  ['Pinch and drag', 'over text selects it; over the web turns it'],
-  ['Two-hand pinch', 'pull apart or together to zoom the web'],
-  ['Grab', 'close a fist and move it up or down to scroll'],
-  ['Open-palm swipe', 'left goes back, right goes forward'],
+  ['Pinch twice', 'Tap thumb and index finger together twice.', 'Clicks what the ring is on. The ring fills after the first pinch and flashes on the click.'],
+  ['Push out', 'Hold both open palms near your chest, then push them towards the camera.', 'The web zooms out. If a light is open, it closes and the whole web comes back.'],
+  ['Grab in', 'Hold an open hand out, then curl it closed and pull it back, like "come here".', 'The web zooms in on the light nearest the ring.'],
+  ['Swipe up', 'Point your fingers down, then flick them up.', 'The page scrolls up.'],
+  ['Swipe down', 'Point your fingers up, then flick them down.', 'The page scrolls down.'],
+  ['Also', 'Pinch, hold and drag.', 'Selects text, or turns the web.'],
 ];
 
-function toast(text) {
-  let el = document.getElementById('hands-toast');
-  if (!el) { el = document.createElement('div'); el.id = 'hands-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-  el.textContent = text; el.classList.add('is-on');
-  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('is-on'), 2200);
+// A subtitle at the bottom of the screen: the gesture, then what it did.
+function caption(gesture, text) {
+  let el = document.getElementById('hands-caption');
+  if (!el) { el = document.createElement('div'); el.id = 'hands-caption'; el.setAttribute('role', 'status'); el.append(document.createElement('b'), document.createElement('span')); document.body.appendChild(el); }
+  el.firstChild.textContent = gesture; el.lastChild.textContent = text;
+  el.classList.toggle('is-plain', !gesture); el.classList.add('is-on');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('is-on'), 2600);
 }
 
 // The element at a point, looking inside the same-origin CV frame.
@@ -69,7 +77,7 @@ function caretAt(x, y) {
   if (x < box.left - 8 || x > box.right + 8 || y < box.top - 8 || y > box.bottom + 8) return null;
   return { node, offset };
 }
-// What a grab should scroll: the nearest scrollable box under the hand, else the page.
+// What a swipe should scroll: the nearest scrollable box under the hand, else the page.
 function scrollerAt(x, y) {
   let el = deepAt(x, y);
   const view = el && el.ownerDocument.defaultView;
@@ -99,7 +107,7 @@ export async function createHands({ web, onStop, debug = false }) {
       <p class="hh-note">Video stays on this device.</p>
       <div class="hh-row"><button type="button" class="hh-help" aria-expanded="true">Gestures</button><button type="button" class="hh-off">Turn off</button></div>
     </div>
-    <dl class="hh-legend">${LEGEND.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+    <dl class="hh-legend">${LEGEND.map(([k, how, see]) => `<div><dt>${k}</dt><dd>${how} <em>${see}</em></dd></div>`).join('')}</dl>`;
   document.body.append(overlay, hud);
   const video = hud.querySelector('video'), statusEl = hud.querySelector('.hh-status'), help = hud.querySelector('.hh-help');
   const setStatus = (t) => { if (statusEl.textContent !== t) statusEl.textContent = t; };
@@ -129,36 +137,12 @@ export async function createHands({ web, onStop, debug = false }) {
     alive = false;
     cancelAnimationFrame(raf);
     removeEventListener('resize', resize); removeEventListener('keydown', onKey);
-    frames.forEach((f) => { f.removeEventListener('load', watchFrame); try { f.contentWindow.removeEventListener('keydown', onKey, true); } catch { /* cross-origin */ } }); removeEventListener('hashchange', onHash);
+    frames.forEach((f) => { f.removeEventListener('load', watchFrame); try { f.contentWindow.removeEventListener('keydown', onKey, true); } catch { /* cross-origin */ } });
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (landmarker) landmarker.close();
     setHover(null);
     overlay.remove(); hud.remove();
     if (debug) delete window.__hands;
-  }
-
-  // ---- in-page history, so "back" never leaves the portfolio
-  // Each entry is stamped with its distance from the one hand control started on, so the
-  // browser's own Back and Forward buttons keep the count right.
-  const stamp = (i) => history.replaceState({ ...history.state, handsAt: i }, '');
-  const at = () => (history.state && history.state.handsAt) || 0;
-  let top = at();
-  stamp(top);
-  let prevAt = top;
-  function onHash() {
-    if (history.state && history.state.handsAt !== undefined) { prevAt = at(); return; }
-    top = prevAt + 1; stamp(top); prevAt = top;
-  }
-  addEventListener('hashchange', onHash);
-  function goBack() {
-    const w = web();
-    if (w && w.clearSelection()) return toast('Back to the whole web');
-    if (at() <= 0) return toast('Nothing to go back to');
-    history.back(); toast('Back');
-  }
-  function goForward() {
-    if (at() >= top) return toast('Nothing to go forward to');
-    history.forward(); toast('Forward');
   }
 
   // ---- hover
@@ -173,11 +157,43 @@ export async function createHands({ web, onStop, debug = false }) {
 
   function tap(x, y) {
     const el = clickableAt(x, y);
-    if (el) { el.click(); toast('Click: ' + (el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) || el.getAttribute('aria-label') || el.tagName.toLowerCase())); return; }
-    const w = overWeb(x, y);
-    if (w) return w.tapAt(x, y);
+    if (el) {
+      const label = 'Click: ' + (el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) || el.getAttribute('aria-label') || el.tagName.toLowerCase());
+      el.click();
+      return label;
+    }
     getSelection().removeAllRanges();
     frames.forEach((f) => { try { f.contentDocument.getSelection().removeAllRanges(); } catch { /* cross-origin */ } });
+    const w = overWeb(x, y);
+    if (w) { const title = w.tapAt(x, y); return title ? 'Open: ' + title : 'Click'; }
+    return 'Click';
+  }
+  // the web, when enough of it is on screen to be what a zoom is aimed at
+  function webInView() {
+    const w = web();
+    if (!w) return null;
+    const r = w.canvas.getBoundingClientRect();
+    return r.bottom > H * 0.3 && r.top < H * 0.7 ? w : null;
+  }
+  function pushOut() {
+    const w = webInView();
+    if (!w) return caption('Push out', 'Zoom out works on the web: scroll to it first');
+    caption('Push out', w.zoomOut() === 'all' ? 'Back out to the whole web' : 'Zoom out');
+  }
+  function grabIn(x, y) {
+    const w = webInView();
+    if (!w) return caption('Grab in', 'Zoom in works on the web: scroll to it first');
+    const title = w.zoomInAt(x, y);
+    caption('Grab in', title ? 'Zoom in on ' + title : 'Zoom in');
+  }
+  const glide = { target: null, v: 0, t: 0 };
+  function swipe(h, dir) {
+    const far = innerHeight * 0.65 / 152; // the speed whose glide covers about two thirds of the window
+    if (glide.v * dir < 0) glide.v = 0;
+    glide.target = scrollerAt(h.cx, h.cy); glide.t = performance.now();
+    glide.v = Math.max(-2 * far, Math.min(2 * far, glide.v + dir * far));
+    dispatchEvent(new Event('hands:scroll'));
+    caption(dir < 0 ? 'Swipe up' : 'Swipe down', dir < 0 ? 'Scroll up' : 'Scroll down');
   }
 
   // ---- per-hand state
@@ -185,21 +201,29 @@ export async function createHands({ web, onStop, debug = false }) {
   function handFor(key) {
     let h = hands.get(key);
     if (!h) {
-      h = { key, latch: createLatch(), sx: createSmoother(), sy: createSmoother(), px: createSmoother(), py: createSmoother(), gesture: null, pinch: null, fist: null, trail: [], pts: [], x: 0, y: 0, cx: 0, cy: 0, seen: 0 };
+      h = { key, isPinch: createPinch(), stanceOf: createStance(), sx: createSmoother(), sy: createSmoother(), px: createSmoother(), py: createSmoother(), gesture: null, stance: null, since: 0, left: {}, pinch: null, taps: null, grabbed: false, flash: 0, sizes: [], size: 0, pts: [], x: 0, y: 0, cx: 0, cy: 0, seen: 0, born: performance.now() };
       hands.set(key, h);
     }
     return h;
   }
-  let zoomSpan = 0, swipeAfter = 0;
-  const glide = { target: null, v: 0, t: 0 };
+  let lastSwipe = { dir: 0, t: 0 }, pushReady = true, pushAt = 0;
 
-  function endPinch(h, now, cancelled) {
-    const p = h.pinch; h.pinch = null;
-    if (p && !cancelled && !p.moved && now - p.t0 < 900) tap(p.x0, p.y0);
+  // A pinch that was not a drag counts towards a click: the second one, soon after the first
+  // and in about the same place, clicks. Any more in the same run are ignored.
+  function startPinch(h, now) {
+    glide.v = 0;
+    h.pinch = { t0: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null };
+    const t = h.taps;
+    if (!t || !t.n || now - t.t > DOUBLE || Math.hypot(h.x - t.x, h.y - t.y) > TAP_DRIFT * 2) { h.taps = { n: 0, x: h.x, y: h.y, t: now }; return; }
+    if (t.n === 1) { caption('Pinch twice', tap(h.x, h.y)); h.flash = now; }
+    if (t.n >= 1) { h.pinch.moved = true; h.pinch.mode = 'none'; t.n = 2; t.t = now; }
   }
-  function endFist(h) {
-    const f = h.fist; h.fist = null;
-    if (f && Math.abs(f.v) > 0.15) { glide.target = f.target; glide.v = f.v; glide.t = performance.now(); }
+  function endPinch(h, now, cancelled) {
+    const p = h.pinch, t = h.taps; h.pinch = null;
+    if (!p || !t) return;
+    if (t.n >= 2) t.t = now;
+    else if (!cancelled && !p.lost && now - p.t0 < 600) { t.n = 1; t.t = now; }
+    else h.taps = null;
   }
 
   // One tracking result: { landmarks, worldLandmarks, handedness } as MediaPipe returns it.
@@ -211,41 +235,32 @@ export async function createHands({ web, onStop, debug = false }) {
       if (seenKeys.has(key)) key += i;
       seenKeys.add(key);
       const h = handFor(key);
-      if (h.pinch && h.missed && now - h.seen > 120) h.pinch.moved = true; // tracking dropped out: not a click
+      if (!h.seen) h.born = now;
+      if (h.pinch && h.missed && now - h.seen > 120) h.pinch.lost = true; // tracking dropped out: not a click
       h.missed = false;
       h.seen = now;
       h.pts = lm.map((q) => ({ x: W / 2 + (0.5 - q.x) * vw * scale, y: H / 2 + (q.y - 0.5) * vh * scale, z: q.z || 0 }));
       const pose = readPose(res.worldLandmarks[i], lm.map((q) => ({ x: q.x * vw, y: q.y * vh })));
-      h.gesture = h.latch(pose, now);
+      const was = { t: now, x: h.x, y: h.y }; // the ring as last drawn in the stance being left
       h.x = h.sx((h.pts[4].x + h.pts[8].x) / 2, now); h.y = h.sy((h.pts[4].y + h.pts[8].y) / 2, now);
       h.cx = h.px((h.pts[0].x + h.pts[9].x) / 2, now); h.cy = h.py((h.pts[0].y + h.pts[9].y) / 2, now);
+      h.size = pose ? pose.size : 0;
+      const pinching = h.isPinch(pose, now), stance = h.stanceOf(pose, now);
+      if (stance !== h.stance) { h.left[h.stance] = was; h.stance = stance; h.since = now; h.grabbed = false; }
+      h.gesture = pinching ? 'pinch' : stance;
     });
     for (const h of hands.values()) {
       if (h.seen !== now) h.missed = true;
-      if (now - h.seen > 300) { endPinch(h, now, true); endFist(h); hands.delete(h.key); }
+      if (now - h.seen > 300) { endPinch(h, now, true); hands.delete(h.key); }
     }
     const live = [...hands.values()].filter((h) => h.seen === now);
 
-    // pinch: click, drag, and two-hand zoom
+    // pinch twice: click. Pinch, hold and drag: select text or turn the web
     for (const h of live) {
-      if (h.gesture === 'pinch' && !h.pinch) glide.v = 0;
-      if (h.gesture === 'pinch' && !h.pinch) h.pinch = { t0: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null };
-      else if (h.gesture !== 'pinch' && h.pinch) endPinch(h, now, Math.hypot(h.x - h.pinch.x0, h.y - h.pinch.y0) > DRAG_START * 3);
-    }
-    const pinching = live.filter((h) => h.pinch);
-    if (pinching.length === 2) {
-      const [a, b] = pinching, span = Math.hypot(a.x - b.x, a.y - b.y);
-      a.pinch.moved = b.pinch.moved = true; a.pinch.mode = b.pinch.mode = 'zoom';
-      const w = web();
-      if (zoomSpan && span > 20 && w) {
-        const r = w.canvas.getBoundingClientRect();
-        if (r.bottom > H * 0.25 && r.top < H * 0.75) w.zoomBy(zoomSpan / span);
-      }
-      zoomSpan = span;
-    } else {
-      zoomSpan = 0;
-      for (const h of pinching) {
-        const p = h.pinch;
+      const p = h.pinch;
+      if (h.gesture === 'pinch' && !p) startPinch(h, now);
+      else if (h.gesture !== 'pinch' && p) endPinch(h, now, Math.hypot(h.x - p.x0, h.y - p.y0) > TAP_DRIFT);
+      else if (p) {
         if (!p.moved && Math.hypot(h.x - p.x0, h.y - p.y0) > DRAG_START) {
           p.moved = true;
           if (clickableAt(p.x0, p.y0)) p.mode = 'none';
@@ -261,75 +276,129 @@ export async function createHands({ web, onStop, debug = false }) {
       }
     }
 
-    // grab: scroll
+    // push out: both open hands grow on screen together as they near the camera
     for (const h of live) {
-      if (h.gesture === 'fist' && !h.fist) {
-        h.fist = { ly: h.cy, t: now, v: 0, target: scrollerAt(h.cx, h.cy) };
-        glide.v = 0;
-        dispatchEvent(new Event('hands:scroll'));
-      } else if (h.gesture === 'fist') {
-        const f = h.fist, dy = -(h.cy - f.ly) * SCROLL_GAIN, dt = Math.max(now - f.t, 1);
-        if (Math.abs(dy) > 0.5) scrollStep(f.target, dy);
-        f.v += 0.5 * (dy / dt - f.v); f.ly = h.cy; f.t = now;
-      } else if (h.fist) endFist(h);
+      h.sizes.push({ t: now, v: h.stance === 'up' ? h.size : 0 });
+      while (h.sizes.length && now - h.sizes[0].t > 700) h.sizes.shift();
     }
+    const grown = (h) => { let low = Infinity; for (const s of h.sizes) { if (!s.v) low = Infinity; else low = Math.min(low, s.v); } return low < Infinity ? h.size / low : 0; };
+    const pushing = live.length === 2 && live.every((h) => h.stance === 'up');
+    if (pushing && pushReady && live.every((h) => grown(h) >= PUSH)) { pushReady = false; pushAt = now; pushOut(); }
+    else if (!pushReady && now - pushAt > 500 && (!pushing || live.every((h) => grown(h) < 1.12))) pushReady = true;
 
-    // open-palm swipe: back and forward
+    // swipe up, swipe down and grab in are one-hand gestures: a second hand that has settled in switches them off
     for (const h of live) {
-      if (h.gesture !== 'palm') { h.trail.length = 0; continue; }
-      h.trail.push({ t: now, x: h.cx, y: h.cy });
-      while (h.trail.length && now - h.trail[0].t > 350) h.trail.shift();
-      const o = h.trail[0], dx = h.cx - o.x, dy = h.cy - o.y;
-      if (now > swipeAfter && now - o.t >= 100 && Math.abs(dx) > W * 0.3 && Math.abs(dy) < Math.abs(dx) * 0.6) {
-        swipeAfter = now + 1000; h.trail.length = 0;
-        if (dx < 0) goBack(); else goForward();
+      if (live.some((o) => o !== h && now - o.born > 250)) continue;
+      const held = now - h.since;
+      const from = (stance) => { const l = h.left[stance]; return l && now - held - l.t <= FLICK ? l : null; };
+      if (held === 0 && (h.stance === 'up' || h.stance === 'down')) {
+        const dir = h.stance === 'up' ? -1 : 1;
+        if (from(dir < 0 ? 'down' : 'up')) {
+          // right after a swipe, the opposite flick is the hand going back to where it started
+          if (lastSwipe.dir === -dir && now - lastSwipe.t < SWIPE_RESET) lastSwipe = { dir: 0, t: 0 };
+          else { lastSwipe = { dir, t: now }; swipe(h, dir); }
+        }
+      }
+      if (h.stance === 'closed' && !h.grabbed && held >= 150 && !h.pinch) {
+        const l = from('up');
+        h.grabbed = true;
+        if (l) grabIn(l.x, l.y);
       }
     }
 
-    // hover follows the first hand that is not grabbing
-    const pointer = live.find((h) => h.gesture !== 'fist');
+    // hover follows the first hand that is pointing
+    const pointer = live.find((h) => h.stance !== 'down' && h.stance !== 'closed');
     setHover(pointer ? clickableAt(pointer.x, pointer.y) : null);
     if (pointer) { const w = overWeb(pointer.x, pointer.y); if (w) w.hoverAt(pointer.x, pointer.y); }
 
     setStatus(live.length ? live.map((h) => NAME[h.gesture]).join(' · ') : 'Show a hand to the camera');
-    draw(live);
+    draw(live, now);
   }
 
-  function draw(live) {
+  // ---- the hologram: each hand as a glowing wireframe, built around the 21 tracked joints
+  const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  function wire(p) {
+    const s = Math.hypot(p[0].x - p[9].x, p[0].y - p[9].y) || 1; // palm length on screen
+    const mesh = new Path2D(), skin = new Path2D();
+    for (const [chain, thick] of CHAINS) {
+      const left = [], right = [];
+      chain.forEach((j, k) => {
+        const a = p[chain[Math.max(k - 1, 0)]], b = p[chain[Math.min(k + 1, chain.length - 1)]];
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+        const r = s * thick * (1 - 0.1 * k);
+        left.push({ x: p[j].x + nx * r, y: p[j].y + ny * r }); right.push({ x: p[j].x - nx * r, y: p[j].y - ny * r });
+      });
+      const last = chain.length - 1, tip = p[chain[last]], before = p[chain[last - 1]];
+      const tl = Math.hypot(tip.x - before.x, tip.y - before.y) || 1, tr = s * thick * (1 - 0.1 * last);
+      const cap = { x: tip.x + (tip.x - before.x) / tl * tr, y: tip.y + (tip.y - before.y) / tl * tr };
+      // outline
+      skin.moveTo(left[0].x, left[0].y);
+      left.slice(1).forEach((q) => skin.lineTo(q.x, q.y));
+      skin.quadraticCurveTo(cap.x + (left[last].x - tip.x), cap.y + (left[last].y - tip.y), cap.x, cap.y);
+      skin.quadraticCurveTo(cap.x + (right[last].x - tip.x), cap.y + (right[last].y - tip.y), right[last].x, right[last].y);
+      right.slice(0, -1).reverse().forEach((q) => skin.lineTo(q.x, q.y));
+      skin.closePath();
+      // lines along the finger
+      for (const t of [0.3, 0.7]) {
+        chain.forEach((j, k) => { const q = lerp(left[k], right[k], t); if (k) mesh.lineTo(q.x, q.y); else mesh.moveTo(q.x, q.y); });
+        mesh.lineTo(cap.x, cap.y);
+      }
+      // rings around it, bowed so the finger reads as round
+      for (let k = 0; k < last; k++) {
+        const along = { x: p[chain[k + 1]].x - p[chain[k]].x, y: p[chain[k + 1]].y - p[chain[k]].y };
+        for (let n = 0; n < 3; n++) {
+          const t = n / 3, a = lerp(left[k], left[k + 1], t), b = lerp(right[k], right[k + 1], t), m = lerp(a, b, 0.5);
+          mesh.moveTo(a.x, a.y); mesh.quadraticCurveTo(m.x + along.x * 0.22, m.y + along.y * 0.22, b.x, b.y);
+        }
+      }
+    }
+    // the palm: a grid from the heel of the hand up to the knuckles
+    const heelA = lerp(p[0], p[1], 0.75), heelB = { x: p[0].x + (p[17].x - p[5].x) * 0.5, y: p[0].y + (p[17].y - p[5].y) * 0.5 };
+    const out = (a, b, k) => ({ x: a.x + (a.x - b.x) * k, y: a.y + (a.y - b.y) * k });
+    const top = [out(p[5], p[9], 0.45), p[5], p[9], p[13], p[17], out(p[17], p[13], 0.4)];
+    const knuckle = (u) => { const f = u * (top.length - 1), i = Math.min(Math.floor(f), top.length - 2); return lerp(top[i], top[i + 1], f - i); };
+    const heel = (u) => lerp(out(heelA, heelB, 0.12), out(heelB, heelA, 0.12), u);
+    const bow = { x: (p[9].x - p[0].x) * 0.06, y: (p[9].y - p[0].y) * 0.06 };
+    skin.moveTo(heel(0).x, heel(0).y);
+    for (let u = 0; u <= 1.001; u += 0.2) skin.lineTo(knuckle(u).x, knuckle(u).y);
+    skin.lineTo(heel(1).x, heel(1).y);
+    skin.quadraticCurveTo(p[0].x - bow.x * 3, p[0].y - bow.y * 3, heel(0).x, heel(0).y);
+    for (let n = 0; n <= 8; n++) { const u = n / 8, a = heel(u), b = knuckle(u); mesh.moveTo(a.x, a.y); mesh.lineTo(b.x, b.y); }
+    for (let n = 1; n <= 5; n++) {
+      const v = n / 6, a = lerp(heel(0), knuckle(0), v), b = lerp(heel(1), knuckle(1), v), m = lerp(a, b, 0.5);
+      mesh.moveTo(a.x, a.y); mesh.quadraticCurveTo(m.x - bow.x * 2, m.y - bow.y * 2, b.x, b.y);
+    }
+    return { mesh, skin };
+  }
+
+  function draw(live, now) {
     ctx.clearRect(0, 0, W, H);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const h of live) {
-      const p = h.pts, tint = TINT[h.gesture];
+      const p = h.pts, tint = TINT[h.gesture], { mesh, skin } = wire(p);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.shadowColor = tint; ctx.shadowBlur = 18; ctx.strokeStyle = tint; ctx.fillStyle = tint;
-      ctx.globalAlpha = 0.12;
-      ctx.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, k) => (k ? ctx.lineTo(p[i].x, p[i].y) : ctx.moveTo(p[i].x, p[i].y))); ctx.closePath(); ctx.fill();
-      ctx.globalAlpha = 0.9;
-      for (const [a, b] of BONES) {
-        ctx.lineWidth = Math.max(1.5, Math.min(5, 2.6 - 14 * (p[a].z + p[b].z) / 2));
-        ctx.beginPath(); ctx.moveTo(p[a].x, p[a].y); ctx.lineTo(p[b].x, p[b].y); ctx.stroke();
-      }
-      p.forEach((q, i) => {
-        ctx.beginPath();
-        if (TIPS.includes(i)) { ctx.lineWidth = 1.5; ctx.arc(q.x, q.y, 7, 0, 7); ctx.stroke(); }
-        else { ctx.arc(q.x, q.y, 3, 0, 7); ctx.fill(); }
-      });
-      ctx.shadowBlur = 0; ctx.globalAlpha = 0.75;
+      ctx.fillStyle = 'rgba(30,120,255,.13)'; ctx.fill(skin);
+      ctx.shadowColor = '#1e7bff'; ctx.shadowBlur = 16;
+      ctx.strokeStyle = tint; ctx.globalAlpha = 0.95; ctx.lineWidth = 1.6; ctx.stroke(skin);
+      ctx.shadowBlur = 6; ctx.globalAlpha = 0.6; ctx.lineWidth = 0.9; ctx.stroke(mesh);
+      ctx.shadowBlur = 0; ctx.globalAlpha = 0.8; ctx.fillStyle = tint;
       ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText(`${h.key.toUpperCase()} · ${NAME[h.gesture].toUpperCase()}`, p[0].x + 14, p[0].y + 18);
+      ctx.fillText(`${h.key.toUpperCase()} · ${NAME[h.gesture].toUpperCase()}`, p[0].x + 14, p[0].y + 22);
       ctx.restore();
-      if (h.gesture === 'fist') continue;
-      // the ring marks the spot a pinch acts on
+      if (h.stance === 'down' || h.stance === 'closed') continue;
+      // the ring marks the spot a pinch acts on; it fills after the first pinch of a click
+      const waiting = h.taps && h.taps.n === 1 && now - h.taps.t < DOUBLE, flash = Math.max(0, 1 - (now - h.flash) / 350);
       ctx.save();
-      ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.shadowColor = tint; ctx.shadowBlur = 12; ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#1e7bff'; ctx.shadowBlur = 12; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(h.x, h.y, h.pinch ? 9 : 15, 0, 7); ctx.stroke();
-      if (h.pinch) { ctx.beginPath(); ctx.arc(h.x, h.y, 4, 0, 7); ctx.fill(); }
+      if (h.pinch || waiting) { ctx.beginPath(); ctx.arc(h.x, h.y, waiting && !h.pinch ? 7 : 4, 0, 7); ctx.fill(); }
+      if (flash) { ctx.globalAlpha = flash; ctx.beginPath(); ctx.arc(h.x, h.y, 15 + 30 * (1 - flash), 0, 7); ctx.stroke(); }
       ctx.restore();
     }
   }
 
-  // ---- inertia after a grab is released
+  // ---- a swipe scrolls with inertia
   function tick(t) {
     if (!alive) return;
     raf = requestAnimationFrame(tick);
@@ -367,7 +436,7 @@ export async function createHands({ web, onStop, debug = false }) {
   } catch (err) {
     if (!alive) { if (stream) stream.getTracks().forEach((t) => t.stop()); if (landmarker) landmarker.close(); throw err; }
     cleanup();
-    toast(err && err.name === 'NotAllowedError' ? 'Camera access was blocked, so hand control is off' : 'Hand control could not start: ' + (err && err.message ? err.message : err));
+    caption('', err && err.name === 'NotAllowedError' ? 'Camera access was blocked, so hand control is off' : 'Hand control could not start: ' + (err && err.message ? err.message : err));
     throw err;
   }
 
