@@ -157,7 +157,11 @@ export async function createHands({ web, onStop, debug = false }) {
 
   function tap(x, y) {
     const el = clickableAt(x, y);
-    if (el) { el.click(); return 'Click: ' + (el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) || el.getAttribute('aria-label') || el.tagName.toLowerCase()); }
+    if (el) {
+      const label = 'Click: ' + (el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) || el.getAttribute('aria-label') || el.tagName.toLowerCase());
+      el.click();
+      return label;
+    }
     getSelection().removeAllRanges();
     frames.forEach((f) => { try { f.contentDocument.getSelection().removeAllRanges(); } catch { /* cross-origin */ } });
     const w = overWeb(x, y);
