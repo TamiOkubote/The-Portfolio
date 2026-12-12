@@ -155,6 +155,7 @@ export async function createHands({ web, onStop, debug = false }) {
     if (el) {
       const label = 'Click: ' + (el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) || el.getAttribute('aria-label') || el.tagName.toLowerCase());
       el.click();
+      if (el.matches('input, select, textarea')) el.focus({ preventScroll: true }); // a scripted click does not focus a field
       return label;
     }
     getSelection().removeAllRanges();
