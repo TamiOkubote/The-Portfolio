@@ -151,6 +151,15 @@
     <div class="tags"><span>GitHub</span><span>Git</span><span>Visual Studio Code</span><span>PyCharm</span><span>IntelliJ</span><span>Power BI</span><span>Power Automate</span><span>Microsoft Copilot</span></div>
   </div>
 </div>
+<script>
+  // opened on its own rather than inside the portfolio: offer the way back
+  if (window.top === window) {
+    const a = document.createElement('a');
+    a.href = './#cv'; a.textContent = '← Back to portfolio';
+    a.style.cssText = 'position:fixed;left:16px;top:16px;z-index:10;padding:9px 16px;border-radius:99px;background:#06070c;color:#fff;font:500 14px system-ui,sans-serif;text-decoration:none;box-shadow:0 4px 18px rgba(0,0,0,.25)';
+    document.body.appendChild(a);
+  }
+</script>
 <script src="swarm.js" data-autostart="false"></script>
 <script>
   if (new URLSearchParams(location.search).has('swarm')) {

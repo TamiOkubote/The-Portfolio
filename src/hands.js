@@ -4,30 +4,24 @@ import { HandLandmarker } from '@mediapipe/tasks-vision';
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url';
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
 import { readPose, createPinch, createStance, createSmoother } from './gestures.js';
+import { drawHand } from './holo.js';
+import { LEGEND, openTutorial } from './tutorial.js';
 
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-// finger chains from the palm outwards, and how thick each is at its base (in palm lengths)
-const CHAINS = [[[1, 2, 3, 4], 0.2], [[5, 6, 7, 8], 0.155], [[9, 10, 11, 12], 0.16], [[13, 14, 15, 16], 0.15], [[17, 18, 19, 20], 0.13]];
-const TINT = { pinch: '#eaf7ff', closed: '#8fb4ff', down: '#57d0ff', up: '#57d0ff', null: '#57d0ff' };
-const NAME = { pinch: 'Pinch', closed: 'Closed hand', down: 'Fingers down', up: 'Open hand', null: 'Tracking' };
+const TINT = { pinch: '#eaf7ff', closed: '#8fb4ff', point: '#eaf7ff', down: '#57d0ff', up: '#57d0ff', null: '#57d0ff' };
+const NAME = { pinch: 'Pinch', closed: 'Closed hand', point: 'Pointing up', down: 'Fingers down', up: 'Open hand', null: 'Tracking' };
 const CLICKABLE = 'a[href], button, [role="button"], input, select, textarea, summary, label';
 const REACH = 1.3;        // the middle of the camera frame covers the whole window
 const DRAG_START = 22;    // px a pinch may drift before it becomes a drag
 const TAP_DRIFT = 70;     // px the ring may move during one quick pinch of a click
 const DOUBLE = 800;       // ms allowed between the two pinches of a click
 const FLICK = 450;        // ms a hand may take to turn over in a swipe
-const SWIPE_RESET = 1100; // ms in which the hand may return to where a swipe started
+const POINT_REPEAT = 550; // ms between scrolls while it keeps pointing
+const HAND_SCALE = 0.55;  // the hologram is drawn smaller than the hand appears to the camera,
+const HAND_MAX = 78;      // and its palm never longer than this many px, however close the hand is
 const PUSH = 1.3;         // how much both hands must grow on screen to count as a push
 
 // [name, how to do it, what happens on screen]
-const LEGEND = [
-  ['Pinch twice', 'Tap thumb and index finger together twice.', 'Clicks what the ring is on. The ring fills after the first pinch and flashes on the click.'],
-  ['Push out', 'Hold both open palms near your chest, then push them towards the camera.', 'The web zooms out. If a light is open, it closes and the whole web comes back.'],
-  ['Grab in', 'Hold an open hand out, then curl it closed and pull it back, like "come here".', 'The web zooms in on the light nearest the ring.'],
-  ['Swipe up', 'Point your fingers down, then flick them up.', 'The page scrolls up.'],
-  ['Swipe down', 'Point your fingers up, then flick them down.', 'The page scrolls down.'],
-  ['Also', 'Pinch, hold and drag.', 'Selects text, or turns the web.'],
-];
 
 // A subtitle at the bottom of the screen: the gesture, then what it did.
 function caption(gesture, text) {
@@ -105,13 +99,14 @@ export async function createHands({ web, onStop, debug = false }) {
     <div class="hh-main">
       <p class="hh-status">Starting…</p>
       <p class="hh-note">Video stays on this device.</p>
-      <div class="hh-row"><button type="button" class="hh-help" aria-expanded="true">Gestures</button><button type="button" class="hh-off">Turn off</button></div>
+      <div class="hh-row"><button type="button" class="hh-help" aria-expanded="true">Gestures</button><button type="button" class="hh-tour">Tutorial</button><button type="button" class="hh-off">Turn off</button></div>
     </div>
     <dl class="hh-legend">${LEGEND.map(([k, how, see]) => `<div><dt>${k}</dt><dd>${how} <em>${see}</em></dd></div>`).join('')}</dl>`;
   document.body.append(overlay, hud);
   const video = hud.querySelector('video'), statusEl = hud.querySelector('.hh-status'), help = hud.querySelector('.hh-help');
   const setStatus = (t) => { if (statusEl.textContent !== t) statusEl.textContent = t; };
   help.addEventListener('click', () => help.setAttribute('aria-expanded', String(hud.classList.toggle('is-compact') === false)));
+  hud.querySelector('.hh-tour').addEventListener('click', () => openTutorial());
   const quit = () => { cleanup(); onStop(); };
   hud.querySelector('.hh-off').addEventListener('click', quit);
   const onKey = (e) => { if (e.key === 'Escape') quit(); };
@@ -160,6 +155,7 @@ export async function createHands({ web, onStop, debug = false }) {
     if (el) {
       const label = 'Click: ' + (el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) || el.getAttribute('aria-label') || el.tagName.toLowerCase());
       el.click();
+      if (el.matches('input, select, textarea')) el.focus({ preventScroll: true }); // a scripted click does not focus a field
       return label;
     }
     getSelection().removeAllRanges();
@@ -193,7 +189,7 @@ export async function createHands({ web, onStop, debug = false }) {
     glide.target = scrollerAt(h.cx, h.cy); glide.t = performance.now();
     glide.v = Math.max(-2 * far, Math.min(2 * far, glide.v + dir * far));
     dispatchEvent(new Event('hands:scroll'));
-    caption(dir < 0 ? 'Swipe up' : 'Swipe down', dir < 0 ? 'Scroll up' : 'Scroll down');
+    caption(dir < 0 ? 'Point up' : 'Swipe down', dir < 0 ? 'Scroll up' : 'Scroll down');
   }
 
   // ---- per-hand state
@@ -206,7 +202,7 @@ export async function createHands({ web, onStop, debug = false }) {
     }
     return h;
   }
-  let lastSwipe = { dir: 0, t: 0 }, pushReady = true, pushAt = 0;
+  let pushReady = true, pushAt = 0;
 
   // A pinch that was not a drag counts towards a click: the second one, soon after the first
   // and in about the same place, clicks. Any more in the same run are ignored.
@@ -246,7 +242,7 @@ export async function createHands({ web, onStop, debug = false }) {
       h.cx = h.px((h.pts[0].x + h.pts[9].x) / 2, now); h.cy = h.py((h.pts[0].y + h.pts[9].y) / 2, now);
       h.size = pose ? pose.size : 0;
       const pinching = h.isPinch(pose, now), stance = h.stanceOf(pose, now);
-      if (stance !== h.stance) { h.left[h.stance] = was; h.stance = stance; h.since = now; h.grabbed = false; }
+      if (stance !== h.stance) { h.left[h.stance] = was; h.stance = stance; h.since = now; h.grabbed = false; h.pointed = -Infinity; }
       h.gesture = pinching ? 'pinch' : stance;
     });
     for (const h of hands.values()) {
@@ -286,19 +282,14 @@ export async function createHands({ web, onStop, debug = false }) {
     if (pushing && pushReady && live.every((h) => grown(h) >= PUSH)) { pushReady = false; pushAt = now; pushOut(); }
     else if (!pushReady && now - pushAt > 500 && (!pushing || live.every((h) => grown(h) < 1.12))) pushReady = true;
 
-    // swipe up, swipe down and grab in are one-hand gestures: a second hand that has settled in switches them off
+    // point up, swipe down and grab in are one-hand gestures: a second hand that has settled in switches them off
     for (const h of live) {
       if (live.some((o) => o !== h && now - o.born > 250)) continue;
       const held = now - h.since;
       const from = (stance) => { const l = h.left[stance]; return l && now - held - l.t <= FLICK ? l : null; };
-      if (held === 0 && (h.stance === 'up' || h.stance === 'down')) {
-        const dir = h.stance === 'up' ? -1 : 1;
-        if (from(dir < 0 ? 'down' : 'up')) {
-          // right after a swipe, the opposite flick is the hand going back to where it started
-          if (lastSwipe.dir === -dir && now - lastSwipe.t < SWIPE_RESET) lastSwipe = { dir: 0, t: 0 };
-          else { lastSwipe = { dir, t: now }; swipe(h, dir); }
-        }
-      }
+      if (held === 0 && h.stance === 'down' && from('up')) swipe(h, 1);
+      // point up: one scroll for each point, and more while it is held
+      if (h.stance === 'point' && !h.pinch && now - h.pointed >= POINT_REPEAT) { h.pointed = now; swipe(h, -1); }
       if (h.stance === 'closed' && !h.grabbed && held >= 150 && !h.pinch) {
         const l = from('up');
         h.grabbed = true;
@@ -315,74 +306,17 @@ export async function createHands({ web, onStop, debug = false }) {
     draw(live, now);
   }
 
-  // ---- the hologram: each hand as a glowing wireframe, built around the 21 tracked joints
-  const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-  function wire(p) {
-    const s = Math.hypot(p[0].x - p[9].x, p[0].y - p[9].y) || 1; // palm length on screen
-    const mesh = new Path2D(), skin = new Path2D();
-    for (const [chain, thick] of CHAINS) {
-      const left = [], right = [];
-      chain.forEach((j, k) => {
-        const a = p[chain[Math.max(k - 1, 0)]], b = p[chain[Math.min(k + 1, chain.length - 1)]];
-        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
-        const r = s * thick * (1 - 0.1 * k);
-        left.push({ x: p[j].x + nx * r, y: p[j].y + ny * r }); right.push({ x: p[j].x - nx * r, y: p[j].y - ny * r });
-      });
-      const last = chain.length - 1, tip = p[chain[last]], before = p[chain[last - 1]];
-      const tl = Math.hypot(tip.x - before.x, tip.y - before.y) || 1, tr = s * thick * (1 - 0.1 * last);
-      const cap = { x: tip.x + (tip.x - before.x) / tl * tr, y: tip.y + (tip.y - before.y) / tl * tr };
-      // outline
-      skin.moveTo(left[0].x, left[0].y);
-      left.slice(1).forEach((q) => skin.lineTo(q.x, q.y));
-      skin.quadraticCurveTo(cap.x + (left[last].x - tip.x), cap.y + (left[last].y - tip.y), cap.x, cap.y);
-      skin.quadraticCurveTo(cap.x + (right[last].x - tip.x), cap.y + (right[last].y - tip.y), right[last].x, right[last].y);
-      right.slice(0, -1).reverse().forEach((q) => skin.lineTo(q.x, q.y));
-      skin.closePath();
-      // lines along the finger
-      for (const t of [0.3, 0.7]) {
-        chain.forEach((j, k) => { const q = lerp(left[k], right[k], t); if (k) mesh.lineTo(q.x, q.y); else mesh.moveTo(q.x, q.y); });
-        mesh.lineTo(cap.x, cap.y);
-      }
-      // rings around it, bowed so the finger reads as round
-      for (let k = 0; k < last; k++) {
-        const along = { x: p[chain[k + 1]].x - p[chain[k]].x, y: p[chain[k + 1]].y - p[chain[k]].y };
-        for (let n = 0; n < 3; n++) {
-          const t = n / 3, a = lerp(left[k], left[k + 1], t), b = lerp(right[k], right[k + 1], t), m = lerp(a, b, 0.5);
-          mesh.moveTo(a.x, a.y); mesh.quadraticCurveTo(m.x + along.x * 0.22, m.y + along.y * 0.22, b.x, b.y);
-        }
-      }
-    }
-    // the palm: a grid from the heel of the hand up to the knuckles
-    const heelA = lerp(p[0], p[1], 0.75), heelB = { x: p[0].x + (p[17].x - p[5].x) * 0.5, y: p[0].y + (p[17].y - p[5].y) * 0.5 };
-    const out = (a, b, k) => ({ x: a.x + (a.x - b.x) * k, y: a.y + (a.y - b.y) * k });
-    const top = [out(p[5], p[9], 0.45), p[5], p[9], p[13], p[17], out(p[17], p[13], 0.4)];
-    const knuckle = (u) => { const f = u * (top.length - 1), i = Math.min(Math.floor(f), top.length - 2); return lerp(top[i], top[i + 1], f - i); };
-    const heel = (u) => lerp(out(heelA, heelB, 0.12), out(heelB, heelA, 0.12), u);
-    const bow = { x: (p[9].x - p[0].x) * 0.06, y: (p[9].y - p[0].y) * 0.06 };
-    skin.moveTo(heel(0).x, heel(0).y);
-    for (let u = 0; u <= 1.001; u += 0.2) skin.lineTo(knuckle(u).x, knuckle(u).y);
-    skin.lineTo(heel(1).x, heel(1).y);
-    skin.quadraticCurveTo(p[0].x - bow.x * 3, p[0].y - bow.y * 3, heel(0).x, heel(0).y);
-    for (let n = 0; n <= 8; n++) { const u = n / 8, a = heel(u), b = knuckle(u); mesh.moveTo(a.x, a.y); mesh.lineTo(b.x, b.y); }
-    for (let n = 1; n <= 5; n++) {
-      const v = n / 6, a = lerp(heel(0), knuckle(0), v), b = lerp(heel(1), knuckle(1), v), m = lerp(a, b, 0.5);
-      mesh.moveTo(a.x, a.y); mesh.quadraticCurveTo(m.x - bow.x * 2, m.y - bow.y * 2, b.x, b.y);
-    }
-    return { mesh, skin };
-  }
-
   function draw(live, now) {
     ctx.clearRect(0, 0, W, H);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const h of live) {
-      const p = h.pts, tint = TINT[h.gesture], { mesh, skin } = wire(p);
+      // shrunk around the ring, so the ring stays where the hand points
+      const raw = h.pts, ax = (raw[4].x + raw[8].x) / 2, ay = (raw[4].y + raw[8].y) / 2;
+      const k = Math.min(HAND_SCALE, HAND_MAX / (Math.hypot(raw[0].x - raw[9].x, raw[0].y - raw[9].y) || 1));
+      const p = raw.map((q) => ({ x: h.x + (q.x - ax) * k, y: h.y + (q.y - ay) * k })), tint = TINT[h.gesture];
+      drawHand(ctx, p, tint);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(30,120,255,.13)'; ctx.fill(skin);
-      ctx.shadowColor = '#1e7bff'; ctx.shadowBlur = 16;
-      ctx.strokeStyle = tint; ctx.globalAlpha = 0.95; ctx.lineWidth = 1.6; ctx.stroke(skin);
-      ctx.shadowBlur = 6; ctx.globalAlpha = 0.6; ctx.lineWidth = 0.9; ctx.stroke(mesh);
-      ctx.shadowBlur = 0; ctx.globalAlpha = 0.8; ctx.fillStyle = tint;
+      ctx.globalAlpha = 0.8; ctx.fillStyle = tint;
       ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillText(`${h.key.toUpperCase()} · ${NAME[h.gesture].toUpperCase()}`, p[0].x + 14, p[0].y + 22);
       ctx.restore();
@@ -391,9 +325,9 @@ export async function createHands({ web, onStop, debug = false }) {
       const waiting = h.taps && h.taps.n === 1 && now - h.taps.t < DOUBLE, flash = Math.max(0, 1 - (now - h.flash) / 350);
       ctx.save();
       ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#1e7bff'; ctx.shadowBlur = 12; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(h.x, h.y, h.pinch ? 9 : 15, 0, 7); ctx.stroke();
-      if (h.pinch || waiting) { ctx.beginPath(); ctx.arc(h.x, h.y, waiting && !h.pinch ? 7 : 4, 0, 7); ctx.fill(); }
-      if (flash) { ctx.globalAlpha = flash; ctx.beginPath(); ctx.arc(h.x, h.y, 15 + 30 * (1 - flash), 0, 7); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.pinch ? 8 : 12, 0, 7); ctx.stroke();
+      if (h.pinch || waiting) { ctx.beginPath(); ctx.arc(h.x, h.y, waiting && !h.pinch ? 6 : 4, 0, 7); ctx.fill(); }
+      if (flash) { ctx.globalAlpha = flash; ctx.beginPath(); ctx.arc(h.x, h.y, 12 + 30 * (1 - flash), 0, 7); ctx.stroke(); }
       ctx.restore();
     }
   }
@@ -403,7 +337,8 @@ export async function createHands({ web, onStop, debug = false }) {
     if (!alive) return;
     raf = requestAnimationFrame(tick);
     if (!glide.v) return;
-    const dt = Math.min(t - glide.t, 50); glide.t = t;
+    // a frame's timestamp can be earlier than the swipe that landed during it
+    const dt = Math.max(0, Math.min(t - glide.t, 50)); glide.t = Math.max(t, glide.t);
     scrollStep(glide.target, glide.v * dt);
     glide.v *= Math.pow(0.9, dt / 16);
     if (Math.abs(glide.v) < 0.03) glide.v = 0;

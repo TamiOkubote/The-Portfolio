@@ -5,8 +5,13 @@ import './style.css';
 import { createIntro } from './intro.js';
 import { createWeb } from './web.js';
 import { PROFILE } from './data.js';
+import { createCalendar } from './calendar.js';
+import { createTutorial } from './tutorial.js';
 
 const $ = (s) => document.querySelector(s);
+
+createCalendar($('#cal'));
+createTutorial($('#tutorial'));
 
 let web = null;
 async function boot() {
