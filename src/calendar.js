@@ -22,7 +22,9 @@ const icon = (k, off) => `<svg viewBox="0 0 24 24" class="${off ? 'is-off' : ''}
 
 export function createCalendar(root, { now = () => new Date() } = {}) {
   let data = {};
-  try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* start empty */ }
+  // read again before every change, so an edit made in another tab is not overwritten
+  const load = () => { try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* keep what is in memory */ } };
+  load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save the entry, so it will be gone after a reload.'; } };
   let today = now(), note = '';
   let view = { y: today.getFullYear(), m: today.getMonth() }, open = null; // open: { day } or { summary: true }
@@ -96,8 +98,11 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     } else if (b.dataset.day) { open = { day: b.dataset.day }; render(`[data-day="${b.dataset.day}"]`); }
     else if ('summary' in b.dataset) { open = { summary: true }; render('[data-summary]'); }
     else if (b.dataset.del !== undefined && open && open.day) {
-      data[open.day].splice(+b.dataset.del, 1);
-      if (!data[open.day].length) delete data[open.day];
+      const gone = data[open.day][+b.dataset.del];
+      load();
+      const list = data[open.day] || [], at = list.findIndex((x) => gone && x.t === gone.t && x.k === gone.k);
+      if (at >= 0) list.splice(at, 1);
+      if (!list.length) delete data[open.day];
       save(); render('.lb-add input');
     }
   });
@@ -106,6 +111,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     if (!open || !open.day) return;
     const f = new FormData(e.target), t = String(f.get('t')).trim(), k = +f.get('k');
     if (!t) return;
+    load();
     (data[open.day] ||= []).push({ t, k });
     save(); render('.lb-add input');
     root.querySelector('.lb-add select').value = k;
@@ -115,6 +121,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   const roll = () => { const d = now(); if (d.toDateString() !== today.toDateString()) { today = d; render(); } };
   setInterval(roll, 30000);
   document.addEventListener('visibilitychange', roll);
+  addEventListener('storage', (e) => { if (e.key === KEY && !root.querySelector('.lb-add input')?.value) { load(); render(); } });
 
   open = { day: todayIso() };
   render();
