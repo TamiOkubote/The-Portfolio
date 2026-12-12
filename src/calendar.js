@@ -84,8 +84,10 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   }
 
   function render(focus) {
+    const kind = root.querySelector('.lb-add select')?.value; // the chosen kind outlives a redraw
     root.innerHTML = grid() + `<div class="cal-side">${open ? (open.summary ? summaryLabel() : dayLabel(open.day)) : '<p class="cal-hint">Pick a day to see its label and add what you did.</p>'}</div>`;
     note = '';
+    const sel = root.querySelector('.lb-add select'); if (sel && kind) sel.value = kind;
     if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
   }
 
@@ -114,7 +116,6 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     load();
     (data[open.day] ||= []).push({ t, k });
     save(); render('.lb-add input');
-    root.querySelector('.lb-add select').value = k;
   });
 
   // keep "today" right when the date changes while the page is open
