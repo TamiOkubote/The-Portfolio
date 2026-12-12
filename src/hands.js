@@ -337,7 +337,8 @@ export async function createHands({ web, onStop, debug = false }) {
     if (!alive) return;
     raf = requestAnimationFrame(tick);
     if (!glide.v) return;
-    const dt = Math.min(t - glide.t, 50); glide.t = t;
+    // a frame's timestamp can be earlier than the swipe that landed during it
+    const dt = Math.max(0, Math.min(t - glide.t, 50)); glide.t = Math.max(t, glide.t);
     scrollStep(glide.target, glide.v * dt);
     glide.v *= Math.pow(0.9, dt / 16);
     if (Math.abs(glide.v) < 0.03) glide.v = 0;
