@@ -213,5 +213,8 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
 .lb-care svg.is-off { opacity: .55; }
 .label footer p { font-weight: 700; }
 .label .lb-mark { margin-top: 10px; font: 700 clamp(34px, 4.4vw, 54px)/1 Helvetica, Arial, sans-serif; letter-spacing: -.035em; white-space: nowrap; }
-@media (max-width: 900px) { #cal { grid-template-columns: 1fr; } .cal-day { padding: 5px; } .cal-day i { display: none; } #nav nav { gap: 10px; font-size: 13px; } }
+@media (max-width: 900px) { #cal { grid-template-columns: 1fr; } .cal-day { padding: 5px; } .cal-day i { display: none; } #nav nav { gap: 2px 10px; flex-wrap: wrap; justify-content: flex-end; } }
 .label footer { padding: 0; border: 0; text-align: left; color: var(--k); font-size: 13px; }
+.cal-month, .cal-side { min-width: 0; }
+@media (max-width: 480px) { .cal-day { aspect-ratio: auto; height: 44px; } .cal-grid { gap: 4px; } .cal-bar { flex-wrap: wrap; } .cal-bar h3 { font-size: 26px; } .cal-dow { letter-spacing: 0; padding: 0 0 4px; } .lb-add { flex-wrap: wrap; } .lb-add input { flex-basis: 100%; order: -1; } }
+@media (max-width: 480px) { #hands-toggle { top: 80px; } }
