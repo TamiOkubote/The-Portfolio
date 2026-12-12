@@ -25,7 +25,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   // read again before every change, so an edit made in another tab is not overwritten
   const load = () => { try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* keep what is in memory */ } };
   load();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save the entry, so it will be gone after a reload.'; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
   let today = now(), note = '';
   let view = { y: today.getFullYear(), m: today.getMonth() }, open = null; // open: { day } or { summary: true }
   const todayIso = () => iso(today.getFullYear(), today.getMonth(), today.getDate());
