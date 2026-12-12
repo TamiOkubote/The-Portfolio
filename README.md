@@ -17,13 +17,19 @@ Content lives in `src/data.js` (intro statements, web nodes and threads) and `pu
 | Pinch twice | Tap thumb and index finger together twice | Clicks what the ring is on |
 | Push out | Both open palms near your chest, then push them towards the camera | The web zooms out; an open light closes and the whole web comes back |
 | Grab in | An open hand held out, then curled closed and pulled back, like "come here" | The web zooms in on the light nearest the ring |
-| Swipe up | Fingers pointing down, then flicked up | The page scrolls up |
+| Point up | Index finger pointing up, other fingers curled; hold it or point again and again | The page scrolls up, once per point and again while held |
 | Swipe down | Fingers pointing up, then flicked down | The page scrolls down |
 | Pinch, hold and drag | | Over text: select it. Over the web: turn it |
 
 Each gesture shows a subtitle at the bottom of the screen naming it and what it did.
 
 `?handsdebug` starts it without a camera and exposes `window.__hands.feed(result)` for scripted checks.
+
+The Gestures section of the page shows each one as a looping hologram. The frames are in `src/tutorial-data.js`.
+
+## Calendar
+
+A month grid that marks today, a clothing-label style page per day listing what was done, and a summary label for each month that has ended. Entries are stored in the browser's `localStorage` (`tami-calendar-v1`), so they stay on the device they were typed on.
 
 ## Credits
 
