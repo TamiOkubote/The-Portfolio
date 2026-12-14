@@ -41,13 +41,12 @@ export function createPages({ onShow = () => {} } = {}) {
   });
 
   let current = null, target = null, tl = null;
-  // Back and Forward return to where a page was left; a link always opens a page at its top
-  const left = {};
-  let linked = false;
-  addEventListener('click', (e) => { if (e.target.closest && e.target.closest('a[href^="#"]')) linked = true; }, true);
+  // Back and Forward return to where a page was left: each history entry keeps its own scroll position.
+  // A new entry (a link, or a hash set from code) has none, so it opens at the top.
+  history.scrollRestoration = 'manual';
+  addEventListener('scroll', () => { if (current && current === target) history.replaceState({ top: scrollY }, ''); }, { passive: true });
   function show(id, top = 0) {
     const moved = !!current;
-    if (current) left[current] = scrollY;
     current = id;
     document.body.dataset.page = id;
     for (const k of IDS) sections[k].hidden = k !== id;
@@ -62,8 +61,7 @@ export function createPages({ onShow = () => {} } = {}) {
   const pieces = (id) => (id === 'intro' ? [] : sections[id].querySelectorAll(':scope > .head, :scope > .about-grid, :scope > .facts > div, :scope > .eyebrow, :scope > h2, :scope > .links, :scope > .frame, :scope > .chips, :scope > #web-stage, :scope > #cal, :scope > #tutorial > *, :scope > .pager'));
 
   function go(id, animate = true) {
-    const top = linked ? 0 : left[id] || 0;
-    linked = false;
+    const top = history.state?.top || 0;
     if (id === target) return;
     target = id;
     if (tl) { tl.kill(); tl = null; }
