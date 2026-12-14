@@ -44,7 +44,16 @@ export function createPages({ onShow = () => {} } = {}) {
   // Back and Forward return to where a page was left: each history entry keeps its own scroll position.
   // A new entry (a link, or a hash set from code) has none, so it opens at the top.
   history.scrollRestoration = 'manual';
-  addEventListener('scroll', () => { if (current && current === target) history.replaceState({ top: scrollY }, ''); }, { passive: true });
+  // Written once the scrolling stops (the intro scrolls every frame, and Safari refuses more than 100 writes in 30 s),
+  // and just before a click that may leave the page.
+  let pending = 0;
+  const keep = () => {
+    clearTimeout(pending); pending = 0;
+    if (!current || current !== target) return;
+    try { history.replaceState({ top: scrollY }, ''); } catch { /* refused: this page reopens at its top */ }
+  };
+  addEventListener('scroll', () => { clearTimeout(pending); pending = setTimeout(keep, 150); }, { passive: true });
+  addEventListener('click', () => { if (pending) keep(); }, true);
   function show(id, top = 0) {
     const moved = !!current;
     current = id;
