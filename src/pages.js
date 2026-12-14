@@ -41,23 +41,30 @@ export function createPages({ onShow = () => {} } = {}) {
   });
 
   let current = null, target = null, tl = null;
-  function show(id) {
+  // Back and Forward return to where a page was left; a link always opens a page at its top
+  const left = {};
+  let linked = false;
+  addEventListener('click', (e) => { if (e.target.closest && e.target.closest('a[href^="#"]')) linked = true; }, true);
+  function show(id, top = 0) {
+    if (current) left[current] = scrollY;
     current = id;
     document.body.dataset.page = id;
     for (const k of IDS) sections[k].hidden = k !== id;
     document.getElementById('index').hidden = id !== 'intro';
     links.forEach((a) => a.classList.toggle('is-current', a.getAttribute('href') === '#' + id));
-    scrollTo({ top: 0, behavior: 'instant' });
     dispatchEvent(new Event('resize')); // canvases on a page that was hidden have no size until now
+    scrollTo({ top, behavior: 'instant' });
     onShow(id);
   }
   const pieces = (id) => (id === 'intro' ? [] : sections[id].querySelectorAll(':scope > .head, :scope > .about-grid, :scope > .facts > div, :scope > .eyebrow, :scope > h2, :scope > .links, :scope > .frame, :scope > .chips, :scope > #web-stage, :scope > #cal, :scope > #tutorial > *, :scope > .pager'));
 
   function go(id, animate = true) {
+    const top = linked ? 0 : left[id] || 0;
+    linked = false;
     if (id === target) return;
     target = id;
     if (tl) { tl.kill(); tl = null; }
-    if (!animate || still() || !current) { gsap.set(curtain, { autoAlpha: 0 }); show(id); return; }
+    if (!animate || still() || !current) { gsap.set(curtain, { autoAlpha: 0 }); show(id, top); return; }
     if (id === current) { gsap.to(curtain, { autoAlpha: 0, duration: 0.2 }); return; } // turned back before the curtain closed
     const [, name] = PAGES[IDS.indexOf(id)], dir = IDS.indexOf(id) > IDS.indexOf(current) ? 1 : -1;
     curtain.firstChild.textContent = String(IDS.indexOf(id)).padStart(2, '0') + ' / ' + String(IDS.length - 1).padStart(2, '0');
@@ -66,7 +73,7 @@ export function createPages({ onShow = () => {} } = {}) {
       .set(curtain, { autoAlpha: 1, yPercent: 100 * dir })
       .to(curtain, { yPercent: 0, duration: 0.5, ease: 'power3.inOut' }, 0)
       .fromTo(curtain.children, { y: 40 * dir, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.4, stagger: 0.05, ease: 'power2.out' }, 0.15)
-      .add(() => show(id), 0.62)
+      .add(() => show(id, top), 0.62)
       .to(curtain, { yPercent: -100 * dir, duration: 0.55, ease: 'power3.inOut' }, 0.7)
       .add(() => reveal(pieces(id)), 0.9)
       .set(curtain, { autoAlpha: 0 }, 1.25);
