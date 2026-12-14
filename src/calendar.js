@@ -1,4 +1,6 @@
-// The calendar: a month grid that tracks today, a clothing-label style page for each day listing
+import { reveal } from './pages.js';
+
+// The calendar: a folder for each month, a month grid that tracks today, a clothing-label style page for each day listing
 // what was done, and a summary label for every month that has ended. Entries are kept in this
 // browser's localStorage only.
 const KEY = 'tami-calendar-v1';
@@ -15,6 +17,36 @@ export const KINDS = [
 ];
 const MADE = ['Made in London', 'Fabriqué à Londres', 'Hergestellt in London', 'Hecho en Londres', 'ロンドン製', '伦敦制造', '런던 제조', 'Сделано в Лондоне'];
 
+// a magazine cover for each month's folder: [paper, field, accent, ink]
+const COVERS = [
+  ['#efe6d2', '#c8392b', '#1d1d1b', '#1d1d1b'], ['#e9dfc8', '#1f4e79', '#e0a526', '#14202b'], ['#f1e9d6', '#2f6b4f', '#d9532b', '#16241c'],
+  ['#ece2cc', '#e0a526', '#1f4e79', '#1d1d1b'], ['#f0e7d4', '#d9532b', '#2a2a6e', '#1d1d1b'], ['#e8dec6', '#1d1d1b', '#c8392b', '#1d1d1b'],
+  ['#f2ead8', '#0f7c8a', '#e0a526', '#0f2226'], ['#ecdfc4', '#b5451b', '#234a3a', '#221a12'], ['#efe6d2', '#2a2a6e', '#d9532b', '#15152e'],
+  ['#eadfc7', '#8a6a1f', '#1d1d1b', '#1d1d1b'], ['#f1e8d5', '#5a2a4a', '#e0a526', '#22121c'], ['#e9e0cc', '#c8392b', '#1f4e79', '#1d1d1b'],
+];
+function coverArt(m) {
+  const [paper, field, accent, ink] = COVERS[m];
+  let s = (m + 3) * 7919; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  let g = `<rect width="200" height="200" fill="${field}"/>`;
+  const kind = m % 6;
+  if (kind === 0) { // a turbine
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; g += `<line x1="100" y1="104" x2="${(100 + Math.cos(a) * 150).toFixed(1)}" y2="${(104 + Math.sin(a) * 150).toFixed(1)}" stroke="${paper}" stroke-width="${i % 2 ? 1 : 5}" opacity=".7"/>`; }
+    g += `<circle cx="100" cy="104" r="58" fill="${paper}"/><circle cx="100" cy="104" r="40" fill="${accent}"/><circle cx="100" cy="104" r="14" fill="${paper}"/>`;
+  } else if (kind === 1) { // a skyline
+    g += `<circle cx="146" cy="52" r="26" fill="${accent}"/>`;
+    for (let i = 0; i < 9; i++) { const h = 40 + r() * 110; g += `<rect x="${8 + i * 21}" y="${(200 - h).toFixed(1)}" width="17" height="${h.toFixed(1)}" fill="${i % 3 ? paper : ink}"/>`; }
+  } else if (kind === 2) { // punched cards
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) g += r() > 0.38 ? `<circle cx="${20 + x * 20}" cy="${20 + y * 20}" r="${r() > 0.8 ? 8 : 4}" fill="${r() > 0.82 ? accent : paper}"/>` : '';
+  } else if (kind === 3) { // girders
+    for (let i = 0; i < 6; i++) { const x = r() * 160, w = 30 + r() * 70; g += `<path d="M${x.toFixed(1)} 200 L${(x + w / 2).toFixed(1)} ${(30 + r() * 90).toFixed(1)} L${(x + w).toFixed(1)} 200Z" fill="${[paper, accent, ink][i % 3]}" opacity=".92"/>`; }
+  } else if (kind === 4) { // gears
+    for (const [x, y, q, c] of [[72, 84, 46, paper], [140, 136, 34, accent], [150, 56, 20, ink]]) g += `<circle cx="${x}" cy="${y}" r="${q}" fill="none" stroke="${c}" stroke-width="12" stroke-dasharray="9 7"/><circle cx="${x}" cy="${y}" r="${q - 8}" fill="${c}"/><circle cx="${x}" cy="${y}" r="${q / 3}" fill="${field}"/>`;
+  } else { // ticker tape
+    for (let i = 0; i < 7; i++) { let d = `M0 ${30 + i * 24}`; for (let x = 20; x <= 200; x += 20) d += ` L${x} ${(30 + i * 24 + (r() - 0.5) * 30).toFixed(1)}`; g += `<path d="${d}" fill="none" stroke="${i === 3 ? accent : paper}" stroke-width="${i === 3 ? 6 : 2.5}"/>`; }
+  }
+  return `<svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${g}</svg>`;
+}
+
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -28,6 +60,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
   let today = now(), note = '';
   let view = { y: today.getFullYear(), m: today.getMonth() }, open = null; // open: { day } or { summary: true }
+  let stage = 'folders'; // the year's folders, or one 'month'
   const todayIso = () => iso(today.getFullYear(), today.getMonth(), today.getDate());
   const ended = (y, m) => y < today.getFullYear() || (y === today.getFullYear() && m < today.getMonth());
   const monthEntries = (y, m) => {
@@ -35,6 +68,20 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     for (let d = 1; d <= n; d++) { const list = data[iso(y, m, d)]; if (list && list.length) out.push([d, list]); }
     return out;
   };
+
+  function folders() {
+    const { y } = view;
+    const items = MONTHS.map((name, m) => {
+      const days = monthEntries(y, m), total = days.reduce((a, [, l]) => a + l.length, 0);
+      const now = y === today.getFullYear() && m === today.getMonth(), [paper, , , ink] = COVERS[m];
+      const state = now ? 'This month' : ended(y, m) ? 'Summary inside' : 'Not yet begun';
+      return `<button type="button" class="folder${now ? ' is-now' : ''}" data-folder="${m}" style="--paper:${paper};--ink:${ink}" aria-label="${name} ${y}, ${total} ${total === 1 ? 'thing' : 'things'} logged${now ? ', this month' : ''}">
+        <span class="fd-tab">${pad(m + 1)}</span>
+        <span class="fd-cover"><span class="fd-top"><span>Tami Okubote</span><span>${y}</span></span><b>${name}</b><span class="fd-art">${coverArt(m)}</span><span class="fd-foot"><span>${state}</span><span>${total ? `${total} logged · ${days.length} ${days.length === 1 ? 'day' : 'days'}` : 'Nothing logged'}</span></span></span>
+      </button>`;
+    }).join('');
+    return `<div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><h3>${y}</h3><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button></div><div class="folders">${items}</div>`;
+  }
 
   function grid() {
     const { y, m } = view, first = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
@@ -46,7 +93,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     }
     const done = ended(y, m), next = new Date(y, m + 1, 1);
     return `<div class="cal-month">
-      <div class="cal-bar"><button type="button" class="cal-nav" data-go="-1" aria-label="Previous month">←</button><h3>${MONTHS[m]} <span>${y}</span></h3><button type="button" class="cal-nav" data-go="1" aria-label="Next month">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button></div>
+      <div class="cal-bar"><button type="button" class="cal-nav cal-back" data-folders>All months</button><button type="button" class="cal-nav" data-go="-1" aria-label="Previous month">←</button><h3>${MONTHS[m]} <span>${y}</span><small>Period ${pad(m + 1)} · Q${Math.floor(m / 3) + 1} · ${n} days</small></h3><button type="button" class="cal-nav" data-go="1" aria-label="Next month">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button></div>
       <div class="cal-grid">${cells}</div>
       <div class="cal-foot"><button type="button" class="btn ${open && open.summary ? 'is-active' : ''}" data-summary ${done ? '' : 'disabled'}>${MONTHS[m]} summary</button><span>${done ? `${monthEntries(y, m).reduce((a, [, l]) => a + l.length, 0)} things logged this month.` : `The summary opens on 1 ${MONTHS[next.getMonth()]}, once ${MONTHS[m]} has ended.`}</span></div>
     </div>`;
@@ -85,7 +132,8 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
 
   function render(focus) {
     const kind = root.querySelector('.lb-add select')?.value; // the chosen kind outlives a redraw
-    root.innerHTML = grid() + `<div class="cal-side">${open ? (open.summary ? summaryLabel() : dayLabel(open.day)) : '<p class="cal-hint">Pick a day to see its label and add what you did.</p>'}</div>`;
+    root.dataset.stage = stage;
+    root.innerHTML = stage === 'folders' ? folders() : grid() + `<div class="cal-side">${open ? (open.summary ? summaryLabel() : dayLabel(open.day)) : '<p class="cal-hint">Pick a day to see its label and add what you did.</p>'}</div>`;
     note = '';
     const sel = root.querySelector('.lb-add select'); if (sel && kind) sel.value = kind;
     if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
@@ -94,11 +142,18 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || !root.contains(b)) return;
     if (b.dataset.go !== undefined) {
-      const g = +b.dataset.go, d = g ? new Date(view.y, view.m + g, 1) : today;
-      view = { y: d.getFullYear(), m: d.getMonth() }; open = g ? null : { day: todayIso() };
+      const g = +b.dataset.go, d = g ? new Date(view.y, view.m + g, 1) : today, was = stage;
+      view = { y: d.getFullYear(), m: d.getMonth() }; open = g ? null : { day: todayIso() }; stage = 'month';
       render(`[data-go="${g}"]`);
-    } else if (b.dataset.day) { open = { day: b.dataset.day }; render(`[data-day="${b.dataset.day}"]`); }
-    else if ('summary' in b.dataset) { open = { summary: true }; render('[data-summary]'); }
+      reveal(root.querySelectorAll(was === 'month' ? '.cal-day' : '.cal-bar, .cal-day, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
+    } else if (b.dataset.year) { view = { y: view.y + +b.dataset.year, m: view.m }; render(`[data-year="${b.dataset.year}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
+    else if (b.dataset.folder) {
+      view = { y: view.y, m: +b.dataset.folder }; open = null; stage = 'month';
+      render('[data-folders]');
+      reveal(root.querySelectorAll('.cal-bar, .cal-day, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
+    } else if ('folders' in b.dataset) { stage = 'folders'; open = null; render(`[data-folder="${view.m}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
+    else if (b.dataset.day) { open = { day: b.dataset.day }; render(`[data-day="${b.dataset.day}"]`); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
+    else if ('summary' in b.dataset) { open = { summary: true }; render('[data-summary]'); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
     else if (b.dataset.del !== undefined && open && open.day) {
       const gone = data[open.day][+b.dataset.del];
       load();
@@ -124,6 +179,5 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   document.addEventListener('visibilitychange', roll);
   addEventListener('storage', (e) => { if (e.key === KEY && !root.querySelector('.lb-add input')?.value) { load(); render(); } });
 
-  open = { day: todayIso() };
   render();
 }
