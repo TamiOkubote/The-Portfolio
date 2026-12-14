@@ -46,6 +46,7 @@ export function createPages({ onShow = () => {} } = {}) {
   let linked = false;
   addEventListener('click', (e) => { if (e.target.closest && e.target.closest('a[href^="#"]')) linked = true; }, true);
   function show(id, top = 0) {
+    const moved = !!current;
     if (current) left[current] = scrollY;
     current = id;
     document.body.dataset.page = id;
@@ -54,6 +55,8 @@ export function createPages({ onShow = () => {} } = {}) {
     links.forEach((a) => a.classList.toggle('is-current', a.getAttribute('href') === '#' + id));
     dispatchEvent(new Event('resize')); // canvases on a page that was hidden have no size until now
     scrollTo({ top, behavior: 'instant' });
+    // the link that was followed is now hidden: keyboard and screen readers continue from the new page
+    if (moved) { sections[id].tabIndex = -1; sections[id].focus({ preventScroll: true }); }
     onShow(id);
   }
   const pieces = (id) => (id === 'intro' ? [] : sections[id].querySelectorAll(':scope > .head, :scope > .about-grid, :scope > .facts > div, :scope > .eyebrow, :scope > h2, :scope > .links, :scope > .frame, :scope > .chips, :scope > #web-stage, :scope > #cal, :scope > #tutorial > *, :scope > .pager'));
