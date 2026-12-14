@@ -7,11 +7,16 @@ import { createWeb } from './web.js';
 import { PROFILE } from './data.js';
 import { createCalendar } from './calendar.js';
 import { createTutorial } from './tutorial.js';
+import { createPages } from './pages.js';
 
 const $ = (s) => document.querySelector(s);
+let playing = null;
 
 createCalendar($('#cal'));
 createTutorial($('#tutorial'));
+const nav = $('#nav');
+const solid = () => { const sec = $('#intro'); nav.classList.toggle('is-solid', sec.hidden || scrollY > sec.offsetTop + sec.offsetHeight - innerHeight - 4); };
+createPages({ onShow: () => { stopPlay(); solid(); } });
 
 let web = null;
 async function boot() {
@@ -42,7 +47,6 @@ async function boot() {
 }
 
 // autoplay the intro by scrolling through it
-let playing = null;
 function stopPlay() { if (playing) { cancelAnimationFrame(playing); playing = null; $('#intro-play').textContent = 'Play intro'; } }
 $('#intro-play').addEventListener('click', () => {
   if (playing) return stopPlay();
@@ -85,11 +89,7 @@ $('#cv-skip').addEventListener('click', () => {
 });
 
 document.querySelectorAll('[data-email]').forEach((a) => { a.href = 'mailto:' + PROFILE.email; });
-const nav = $('#nav');
-addEventListener('scroll', () => {
-  const sec = $('#intro');
-  nav.classList.toggle('is-solid', scrollY > sec.offsetTop + sec.offsetHeight - innerHeight - 4);
-}, { passive: true });
+addEventListener('scroll', solid, { passive: true });
 
 // hand control: the camera and model are only loaded once it is switched on
 const handsBtn = $('#hands-toggle');

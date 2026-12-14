@@ -15,7 +15,7 @@ export const LEGEND = [
 const FPS = 12, REST = 0.7; // seconds held on the last frame before the loop starts again
 
 export function openTutorial() {
-  document.getElementById('gestures')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  location.hash = 'gestures';
 }
 
 export function createTutorial(root) {
