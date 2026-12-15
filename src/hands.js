@@ -96,7 +96,7 @@ export async function createHands({ web, onStop, debug = false }) {
   const hud = document.createElement('aside');
   hud.id = 'hands-hud';
   hud.innerHTML = `
-    <video muted playsinline></video>
+    <div class="hh-cam"><video muted playsinline></video><canvas aria-hidden="true"></canvas></div>
     <div class="hh-main">
       <p class="hh-status">Starting…</p>
       <p class="hh-note">Video stays on this device.</p>
@@ -105,6 +105,7 @@ export async function createHands({ web, onStop, debug = false }) {
     </div>
     <dl class="hh-legend">${LEGEND.map(([k, how, see]) => `<div><dt>${k}</dt><dd>${how} <em>${see}</em></dd></div>`).join('')}</dl>`;
   document.body.append(overlay, hud);
+  const cam = hud.querySelector('.hh-cam canvas'), camCtx = cam.getContext('2d');
   const video = hud.querySelector('video'), statusEl = hud.querySelector('.hh-status'), help = hud.querySelector('.hh-help');
   const setStatus = (t) => { if (statusEl.textContent !== t) statusEl.textContent = t; };
   help.addEventListener('click', () => help.setAttribute('aria-expanded', String(hud.classList.toggle('is-compact') === false)));
@@ -243,6 +244,7 @@ export async function createHands({ web, onStop, debug = false }) {
       if (h.pinch && h.missed && now - h.seen > 120) h.pinch.lost = true; // tracking dropped out: not a click
       h.missed = false;
       h.seen = now;
+      h.raw = lm;
       h.pts = lm.map((q) => ({ x: W / 2 + (0.5 - q.x) * vw * scale, y: H / 2 + (q.y - 0.5) * vh * scale, z: q.z || 0 }));
       const pose = readPose(res.worldLandmarks[i], lm.map((q) => ({ x: q.x * vw, y: q.y * vh })));
       const was = { t: now, x: h.x, y: h.y }; // the ring as last drawn in the stance being left
@@ -314,7 +316,20 @@ export async function createHands({ web, onStop, debug = false }) {
     draw(live, now);
   }
 
+  // the same hologram, laid over the real hands in the camera preview (mirrored and cropped like the video)
+  function drawCam(live) {
+    const cw = cam.clientWidth, ch = cam.clientHeight;
+    if (!cw || !ch) return; // the preview is hidden on phones
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    if (cam.width !== Math.round(cw * dpr) || cam.height !== Math.round(ch * dpr)) { cam.width = Math.round(cw * dpr); cam.height = Math.round(ch * dpr); }
+    camCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    camCtx.clearRect(0, 0, cw, ch);
+    const s = Math.max(cw / vw, ch / vh);
+    for (const h of live) drawHand(camCtx, h.raw.map((q) => ({ x: cw / 2 + (0.5 - q.x) * vw * s, y: ch / 2 + (q.y - 0.5) * vh * s })), TINT[h.gesture]);
+  }
+
   function draw(live, now) {
+    drawCam(live);
     ctx.clearRect(0, 0, W, H);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const h of live) {
