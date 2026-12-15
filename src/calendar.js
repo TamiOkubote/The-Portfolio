@@ -52,6 +52,10 @@ const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const icon = (k, off) => `<svg viewBox="0 0 24 24" class="${off ? 'is-off' : ''}" role="img" aria-label="${KINDS[k][1]}${off ? ', none' : ''}"><title>${KINDS[k][1]}${off ? ': none' : ''}</title>${KINDS[k][2]}${off ? '<path d="M2 2l20 20M22 2L2 22"/>' : ''}</svg>`;
 
+// heat of a day by how much was logged: red for nothing, through orange and yellow, to deeper green
+const heat = (n) => Math.min(n, 5);
+const HEAT = ['Nothing', '1', '2', '3', '4', '5 or more'];
+
 export function createCalendar(root, { now = () => new Date() } = {}) {
   let data = {};
   // read again before every change, so an edit made in another tab is not overwritten
@@ -85,17 +89,25 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
 
   function grid() {
     const { y, m } = view, first = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+    // weeks run across and weekdays down, as on a contribution graph
     let cells = DAYS.map((d) => `<span class="cal-dow">${d}</span>`).join('') + '<span></span>'.repeat(first);
     for (let d = 1; d <= n; d++) {
-      const id = iso(y, m, d), count = (data[id] || []).length;
-      const cls = ['cal-day', count ? 'has' : '', id === todayIso() ? 'is-today' : '', open && open.day === id ? 'is-open' : ''].join(' ');
-      cells += `<button type="button" class="${cls}" data-day="${id}" aria-label="${d} ${MONTHS[m]} ${y}${id === todayIso() ? ', today' : ''}, ${count} ${count === 1 ? 'entry' : 'entries'}"><b>${d}</b>${id === todayIso() ? '<i>Today</i>' : ''}${count ? `<em>${count}</em>` : ''}</button>`;
+      const id = iso(y, m, d), count = (data[id] || []).length, ahead = id > todayIso();
+      const cls = ['cal-day', id === todayIso() ? 'is-today' : '', open && open.day === id ? 'is-open' : ''].join(' ');
+      cells += `<button type="button" class="${cls}" data-day="${id}" data-heat="${ahead && !count ? 'ahead' : heat(count)}" title="${count ? `${count} ${count === 1 ? 'thing' : 'things'}` : ahead ? 'Not yet' : 'Nothing'} on ${d} ${MONTHS[m]}" aria-label="${d} ${MONTHS[m]} ${y}${id === todayIso() ? ', today' : ''}, ${count} ${count === 1 ? 'entry' : 'entries'}">${d}</button>`;
     }
-    const done = ended(y, m), next = new Date(y, m + 1, 1);
+    const done = ended(y, m), next = new Date(y, m + 1, 1), days = monthEntries(y, m), total = days.reduce((a, [, l]) => a + l.length, 0);
+    const feed = days.slice().reverse().map(([d, l]) => `<li><button type="button" data-day="${iso(y, m, d)}"><i data-heat="${heat(l.length)}"></i>${d} ${MONTHS[m].slice(0, 3)}<span>${l.length} ${l.length === 1 ? 'thing' : 'things'}</span></button><ul>${l.map((e) => `<li><span>${KINDS[e.k][1]}</span>${esc(e.t)}</li>`).join('')}</ul></li>`).join('');
     return `<div class="cal-month">
-      <div class="cal-bar"><button type="button" class="cal-nav cal-back" data-folders>All months</button><button type="button" class="cal-nav" data-go="-1" aria-label="Previous month">←</button><h3>${MONTHS[m]} <span>${y}</span><small>Period ${pad(m + 1)} · Q${Math.floor(m / 3) + 1} · ${n} days</small></h3><button type="button" class="cal-nav" data-go="1" aria-label="Next month">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button></div>
-      <div class="cal-grid">${cells}</div>
-      <div class="cal-foot"><button type="button" class="btn ${open && open.summary ? 'is-active' : ''}" data-summary ${done ? '' : 'disabled'}>${MONTHS[m]} summary</button><span>${done ? `${monthEntries(y, m).reduce((a, [, l]) => a + l.length, 0)} things logged this month.` : `The summary opens on 1 ${MONTHS[next.getMonth()]}, once ${MONTHS[m]} has ended.`}</span></div>
+      <div class="cal-bar"><button type="button" class="cal-nav" data-folders>← All months</button><button type="button" class="cal-nav" data-go="-1" aria-label="Previous month">←</button><button type="button" class="cal-nav" data-go="1" aria-label="Next month">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button></div>
+      <h3>${total} ${total === 1 ? 'thing' : 'things'} logged in ${MONTHS[m]} ${y}</h3>
+      <div class="cal-card">
+        <div class="cal-grid">${cells}</div>
+        <p class="cal-key" aria-hidden="true">Less${HEAT.map((t, i) => `<i data-heat="${i}" title="${t}"></i>`).join('')}More</p>
+      </div>
+      <h3>Activity</h3>
+      ${feed ? `<ol class="cal-feed">${feed}</ol>` : `<p class="cal-none">Nothing logged in ${MONTHS[m]} yet. Pick a day to add what you did.</p>`}
+      <div class="cal-foot"><button type="button" class="${open && open.summary ? 'is-active' : ''}" data-summary ${done ? '' : 'disabled'}>${MONTHS[m]} summary</button><p>${done ? `Everything logged in ${MONTHS[m]}, in one label.` : `Opens on 1 ${MONTHS[next.getMonth()]}, once ${MONTHS[m]} has ended.`}</p></div>
     </div>`;
   }
 
@@ -145,14 +157,14 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const g = +b.dataset.go, d = g ? new Date(view.y, view.m + g, 1) : today, was = stage;
       view = { y: d.getFullYear(), m: d.getMonth() }; open = g ? null : { day: todayIso() }; stage = 'month';
       render(`[data-go="${g}"]`);
-      reveal(root.querySelectorAll(was === 'month' ? '.cal-day' : '.cal-bar, .cal-day, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
+      reveal(root.querySelectorAll(was === 'month' ? '.cal-day, .cal-feed > li' : '.cal-bar, .cal-day, .cal-feed > li, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
     } else if (b.dataset.year) { view = { y: view.y + +b.dataset.year, m: view.m }; render(`[data-year="${b.dataset.year}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
     else if (b.dataset.folder) {
       view = { y: view.y, m: +b.dataset.folder }; open = null; stage = 'month';
       render('[data-folders]');
-      reveal(root.querySelectorAll('.cal-bar, .cal-day, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
+      reveal(root.querySelectorAll('.cal-bar, .cal-day, .cal-feed > li, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
     } else if ('folders' in b.dataset) { stage = 'folders'; open = null; render(`[data-folder="${view.m}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
-    else if (b.dataset.day) { open = { day: b.dataset.day }; render(`[data-day="${b.dataset.day}"]`); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
+    else if (b.dataset.day) { open = { day: b.dataset.day }; render(`${b.closest('.cal-feed') ? '.cal-feed ' : ''}[data-day="${b.dataset.day}"]`); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
     else if ('summary' in b.dataset) { open = { summary: true }; render('[data-summary]'); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
     else if (b.dataset.del !== undefined && open && open.day) {
       const gone = data[open.day][+b.dataset.del];
