@@ -27,13 +27,13 @@ Each gesture shows a subtitle at the bottom of the screen naming it and what it 
 
 `?handsdebug` starts it without a camera and exposes `window.__hands.feed(result)` for scripted checks.
 
-The hand-control panel has a Small / Medium / Large choice for the size of the holographic hands (kept in `localStorage` as `tami-hand-size`).
+The hand-control panel has a Small / Medium / Large choice for the size of the holographic hands (kept in `localStorage` as `tami-hand-size`). The same hologram is drawn over your real hands in the panel's camera preview.
 
 The Gestures page shows each one as a looping hologram. The frames are in `src/tutorial-data.js`.
 
 ## Calendar
 
-A folder for each month of the year, drawn as a 1950s business-magazine cover. Opening one shows that month's grid, which marks today, a clothing-label style page per day listing what was done, and a summary label for each month that has ended. Entries are stored in the browser's `localStorage` (`tami-calendar-v1`), so they stay on the device they were typed on.
+A folder for each month of the year, drawn as a 1950s business-magazine cover. Opening one shows that month as an iOS-style dark screen (the look of [GoldenNugget-mobile](https://github.com/GoldensHQ/GoldenNugget-mobile); no code from it is used) that marks today and the days with entries, a clothing-label style page per day listing what was done, and a summary label for each month that has ended. Entries are stored in the browser's `localStorage` (`tami-calendar-v1`), so they stay on the device they were typed on.
 
 ## Credits
 
