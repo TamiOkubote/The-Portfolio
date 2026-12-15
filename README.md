@@ -6,6 +6,8 @@ Scroll-driven 3D intro, a CV rebuilt live by a cursor swarm, and a 3D web of con
     npm run dev      # local dev server
     npm run build    # static site in dist/
 
+Each section is its own page (`#about`, `#cv`, `#web`, `#calendar`, `#gestures`, `#contact`); `src/pages.js` swaps them behind a GSAP curtain, and the home page lists them under the intro.
+
 Content lives in `src/data.js` (intro statements, web nodes and threads) and `public/cv.html` (the CV page).
 
 ## Hand control
@@ -25,11 +27,13 @@ Each gesture shows a subtitle at the bottom of the screen naming it and what it 
 
 `?handsdebug` starts it without a camera and exposes `window.__hands.feed(result)` for scripted checks.
 
-The Gestures section of the page shows each one as a looping hologram. The frames are in `src/tutorial-data.js`.
+The hand-control panel has a Small / Medium / Large choice for the size of the holographic hands (kept in `localStorage` as `tami-hand-size`).
+
+The Gestures page shows each one as a looping hologram. The frames are in `src/tutorial-data.js`.
 
 ## Calendar
 
-A month grid that marks today, a clothing-label style page per day listing what was done, and a summary label for each month that has ended. Entries are stored in the browser's `localStorage` (`tami-calendar-v1`), so they stay on the device they were typed on.
+A folder for each month of the year, drawn as a 1950s business-magazine cover. Opening one shows that month's grid, which marks today, a clothing-label style page per day listing what was done, and a summary label for each month that has ended. Entries are stored in the browser's `localStorage` (`tami-calendar-v1`), so they stay on the device they were typed on.
 
 ## Credits
 

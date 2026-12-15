@@ -17,8 +17,9 @@ const TAP_DRIFT = 70;     // px the ring may move during one quick pinch of a cl
 const DOUBLE = 800;       // ms allowed between the two pinches of a click
 const FLICK = 450;        // ms a hand may take to turn over in a swipe
 const POINT_REPEAT = 550; // ms between scrolls while it keeps pointing
-const HAND_SCALE = 0.55;  // the hologram is drawn smaller than the hand appears to the camera,
-const HAND_MAX = 78;      // and its palm never longer than this many px, however close the hand is
+// the hologram is drawn smaller than the hand appears to the camera: [scale, longest palm in px]
+const SIZES = { small: [0.55, 78], medium: [0.75, 108], large: [1, 150] };
+const SIZE_KEY = 'tami-hand-size';
 const PUSH = 1.3;         // how much both hands must grow on screen to count as a push
 
 // [name, how to do it, what happens on screen]
@@ -100,6 +101,7 @@ export async function createHands({ web, onStop, debug = false }) {
       <p class="hh-status">Starting…</p>
       <p class="hh-note">Video stays on this device.</p>
       <div class="hh-row"><button type="button" class="hh-help" aria-expanded="true">Gestures</button><button type="button" class="hh-tour">Tutorial</button><button type="button" class="hh-off">Turn off</button></div>
+      <div class="hh-row hh-size" role="group" aria-label="Hand size"><span>Hand size</span>${Object.keys(SIZES).map((s) => `<button type="button" data-size="${s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
     </div>
     <dl class="hh-legend">${LEGEND.map(([k, how, see]) => `<div><dt>${k}</dt><dd>${how} <em>${see}</em></dd></div>`).join('')}</dl>`;
   document.body.append(overlay, hud);
@@ -107,6 +109,12 @@ export async function createHands({ web, onStop, debug = false }) {
   const setStatus = (t) => { if (statusEl.textContent !== t) statusEl.textContent = t; };
   help.addEventListener('click', () => help.setAttribute('aria-expanded', String(hud.classList.toggle('is-compact') === false)));
   hud.querySelector('.hh-tour').addEventListener('click', () => openTutorial());
+  let size = 'medium';
+  try { const s = localStorage.getItem(SIZE_KEY); if (s in SIZES) size = s; } catch { /* storage blocked: medium */ }
+  const sizeBtns = [...hud.querySelectorAll('[data-size]')];
+  const setSize = (s) => { size = s; sizeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === s))); };
+  setSize(size);
+  sizeBtns.forEach((b) => b.addEventListener('click', () => { setSize(b.dataset.size); try { localStorage.setItem(SIZE_KEY, size); } catch { /* lasts for this visit only */ } }));
   const quit = () => { cleanup(); onStop(); };
   hud.querySelector('.hh-off').addEventListener('click', quit);
   const onKey = (e) => { if (e.key === 'Escape') quit(); };
@@ -173,12 +181,12 @@ export async function createHands({ web, onStop, debug = false }) {
   }
   function pushOut() {
     const w = webInView();
-    if (!w) return caption('Push out', 'Zoom out works on the web: scroll to it first');
+    if (!w) return caption('Push out', 'Zoom out works on the web: open the Web page first');
     caption('Push out', w.zoomOut() === 'all' ? 'Back out to the whole web' : 'Zoom out');
   }
   function grabIn(x, y) {
     const w = webInView();
-    if (!w) return caption('Grab in', 'Zoom in works on the web: scroll to it first');
+    if (!w) return caption('Grab in', 'Zoom in works on the web: open the Web page first');
     const title = w.zoomInAt(x, y);
     caption('Grab in', title ? 'Zoom in on ' + title : 'Zoom in');
   }
@@ -312,7 +320,7 @@ export async function createHands({ web, onStop, debug = false }) {
     for (const h of live) {
       // shrunk around the ring, so the ring stays where the hand points
       const raw = h.pts, ax = (raw[4].x + raw[8].x) / 2, ay = (raw[4].y + raw[8].y) / 2;
-      const k = Math.min(HAND_SCALE, HAND_MAX / (Math.hypot(raw[0].x - raw[9].x, raw[0].y - raw[9].y) || 1));
+      const k = Math.min(SIZES[size][0], SIZES[size][1] / (Math.hypot(raw[0].x - raw[9].x, raw[0].y - raw[9].y) || 1));
       const p = raw.map((q) => ({ x: h.x + (q.x - ax) * k, y: h.y + (q.y - ay) * k })), tint = TINT[h.gesture];
       drawHand(ctx, p, tint);
       ctx.save();
