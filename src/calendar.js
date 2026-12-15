@@ -164,7 +164,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       render('[data-folders]');
       reveal(root.querySelectorAll('.cal-bar, .cal-day, .cal-feed > li, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
     } else if ('folders' in b.dataset) { stage = 'folders'; open = null; render(`[data-folder="${view.m}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
-    else if (b.dataset.day) { open = { day: b.dataset.day }; render(`[data-day="${b.dataset.day}"]`); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
+    else if (b.dataset.day) { open = { day: b.dataset.day }; render(`${b.closest('.cal-feed') ? '.cal-feed ' : ''}[data-day="${b.dataset.day}"]`); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
     else if ('summary' in b.dataset) { open = { summary: true }; render('[data-summary]'); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
     else if (b.dataset.del !== undefined && open && open.day) {
       const gone = data[open.day][+b.dataset.del];
