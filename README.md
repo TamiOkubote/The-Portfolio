@@ -33,7 +33,7 @@ The Gestures page shows each one as a looping hologram. The frames are in `src/t
 
 ## Calendar
 
-A folder for each month of the year, drawn as a 1950s business-magazine cover. Opening one shows that month as an iOS-style dark screen (the look of [GoldenNugget-mobile](https://github.com/GoldensHQ/GoldenNugget-mobile); no code from it is used) that marks today and the days with entries, a clothing-label style page per day listing what was done, and a summary label for each month that has ended. Entries are stored in the browser's `localStorage` (`tami-calendar-v1`), so they stay on the device they were typed on.
+A folder for each month of the year, drawn as a 1950s business-magazine cover. Opening one shows that month as a dark contribution graph: each day is red when nothing was logged, then orange, yellow and deeper green the more was logged (days still to come are grey), with a list of the month's activity below it, a clothing-label style page per day listing what was done, and a summary label for each month that has ended. Entries are stored in the browser's `localStorage` (`tami-calendar-v1`), so they stay on the device they were typed on.
 
 ## Credits
 
