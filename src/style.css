@@ -152,7 +152,7 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
 #hands-hud .hh-legend div + div { margin-top: 6px; }
 #hands-hud dt { font-weight: 600; color: #fff; }
 #hands-hud dd { margin: 0; color: #a9cbd6; }
-#hands-hud.is-compact .hh-legend, #hands-hud.is-compact video { display: none; }
+#hands-hud.is-compact .hh-legend, #hands-hud.is-compact .hh-cam { display: none; }
 #hands-hud dd em { display: block; font-style: normal; color: #7fd4f2; }
 #hands-caption { position: fixed; left: 50%; bottom: 5vh; z-index: 92; transform: translate(-50%, 8px); max-width: min(90vw, 720px); padding: 9px 18px; font: 500 clamp(15px, 1.6vw, 20px)/1.35 var(--sans); text-align: center; color: #fff; background: rgba(3,8,14,.82); border-radius: 8px; box-shadow: 0 0 0 1px rgba(87,208,255,.3), 0 0 26px rgba(30,123,255,.3); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 #hands-caption.is-on { opacity: 1; transform: translate(-50%, 0); }
