@@ -343,6 +343,11 @@ export async function createHands({ web, onStop, debug = false }) {
       ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillText(`${h.key.toUpperCase()} · ${NAME[h.gesture].toUpperCase()}`, p[0].x + 14, p[0].y + 22);
       ctx.restore();
+    }
+    // the hands pass in front of the panel, thinned there so its text can still be read through them
+    const box = hud.getBoundingClientRect();
+    ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(box.left, box.top, box.width, box.height); ctx.restore();
+    for (const h of live) {
       if (h.stance === 'down' || h.stance === 'closed') continue;
       // the ring marks the spot a pinch acts on; it fills after the first pinch of a click
       const waiting = h.taps && h.taps.n === 1 && now - h.taps.t < DOUBLE, flash = Math.max(0, 1 - (now - h.flash) / 350);
