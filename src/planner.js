@@ -62,7 +62,10 @@ export function readPage(source) {
         const off = k * (x - left);
         for (let r = -span; r <= span; r++) { const y = Math.round(yc + r + off); if (y >= 0 && y < H && dark[y * W + x]) rows[r + span]++; }
       }
-      let sum = 0; for (const n of rows) sum += n * n;
+      // spread about the mean, so a dark desk or shadow beside the page, the same in every row, adds nothing
+      let mean = 0, sum = 0;
+      for (const n of rows) mean += n / rows.length;
+      for (const n of rows) sum += (n - mean) * (n - mean);
       return sum;
     };
     // level unless a tilt is clearly sharper, so faint writing with nothing to measure is left as it is
