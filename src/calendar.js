@@ -1,4 +1,5 @@
 import { reveal } from './pages.js';
+import { STATUS, readPage, putStrip, stripUrl, dropStrip } from './planner.js';
 
 // The calendar: a folder for each month, a month grid that tracks today, a clothing-label style page for each day listing
 // what was done, and a summary label for every month that has ended. Entries are kept in this
@@ -53,7 +54,14 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>'
 const icon = (k, off) => `<svg viewBox="0 0 24 24" class="${off ? 'is-off' : ''}" role="img" aria-label="${KINDS[k][1]}${off ? ', none' : ''}"><title>${KINDS[k][1]}${off ? ': none' : ''}</title>${KINDS[k][2]}${off ? '<path d="M2 2l20 20M22 2L2 22"/>' : ''}</svg>`;
 
 // heat of a day by how much was logged: red for nothing, through orange and yellow, to deeper green
-const heat = (n) => Math.min(n, 5);
+// a task from a planner page counts in full when done, half when partly done and not at all when not done
+const done = (list) => list.reduce((a, e) => a + (e.s === undefined || e.s === 2 ? 1 : e.s / 2), 0);
+const heat = (list) => Math.min(Math.ceil(done(list)), 5);
+// an entry is typed text, or a strip of handwriting cut from a planner page (filled in after drawing)
+const name = (e) => e.t || 'Handwritten task';
+const show = (e) => e.t ? esc(e.t) : `<img class="strip" data-strip="${e.i}" alt="Handwritten task" />`;
+const mark = (e) => e.s === undefined ? '' : `<i class="st" data-s="${e.s}" title="${STATUS[e.s]}"></i>`;
+const tally = (list) => [2, 1, 0].map((v) => [STATUS[v], list.filter((e) => e.s === v).length]).filter((r) => r[1]).map(([n, c]) => `${c} ${n.toLowerCase()}`).join(' · ');
 const HEAT = ['Nothing', '1', '2', '3', '4', '5 or more'];
 
 export function createCalendar(root, { now = () => new Date() } = {}) {
@@ -84,7 +92,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
         <span class="fd-cover"><span class="fd-top"><span>Tami Okubote</span><span>${y}</span></span><b>${name}</b><span class="fd-art">${coverArt(m)}</span><span class="fd-foot"><span>${state}</span><span>${total ? `${total} logged · ${days.length} ${days.length === 1 ? 'day' : 'days'}` : 'Nothing logged'}</span></span></span>
       </button>`;
     }).join('');
-    return `<div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><h3>${y}</h3><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button></div><div class="folders">${items}</div>`;
+    return `<div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><h3>${y}</h3><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button><button type="button" class="cal-nav" data-import>Import planner page</button></div><div class="folders">${items}</div>`;
   }
 
   function grid() {
@@ -92,14 +100,14 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     // weeks run across and weekdays down, as on a contribution graph
     let cells = DAYS.map((d) => `<span class="cal-dow">${d}</span>`).join('') + '<span></span>'.repeat(first);
     for (let d = 1; d <= n; d++) {
-      const id = iso(y, m, d), count = (data[id] || []).length, ahead = id > todayIso();
+      const id = iso(y, m, d), count = (data[id] || []).length, hot = heat(data[id] || []), ahead = id > todayIso();
       const cls = ['cal-day', id === todayIso() ? 'is-today' : '', open && open.day === id ? 'is-open' : ''].join(' ');
-      cells += `<button type="button" class="${cls}" data-day="${id}" data-heat="${ahead && !count ? 'ahead' : heat(count)}" title="${count ? `${count} ${count === 1 ? 'thing' : 'things'}` : ahead ? 'Not yet' : 'Nothing'} on ${d} ${MONTHS[m]}" aria-label="${d} ${MONTHS[m]} ${y}${id === todayIso() ? ', today' : ''}, ${count} ${count === 1 ? 'entry' : 'entries'}">${d}</button>`;
+      cells += `<button type="button" class="${cls}" data-day="${id}" data-heat="${ahead && !count ? 'ahead' : hot}" title="${count ? `${count} ${count === 1 ? 'thing' : 'things'}` : ahead ? 'Not yet' : 'Nothing'} on ${d} ${MONTHS[m]}" aria-label="${d} ${MONTHS[m]} ${y}${id === todayIso() ? ', today' : ''}, ${count} ${count === 1 ? 'entry' : 'entries'}">${d}</button>`;
     }
     const done = ended(y, m), next = new Date(y, m + 1, 1), days = monthEntries(y, m), total = days.reduce((a, [, l]) => a + l.length, 0);
-    const feed = days.slice().reverse().map(([d, l]) => `<li><button type="button" data-day="${iso(y, m, d)}"><i data-heat="${heat(l.length)}"></i>${d} ${MONTHS[m].slice(0, 3)}<span>${l.length} ${l.length === 1 ? 'thing' : 'things'}</span></button><ul>${l.map((e) => `<li><span>${KINDS[e.k][1]}</span>${esc(e.t)}</li>`).join('')}</ul></li>`).join('');
+    const feed = days.slice().reverse().map(([d, l]) => `<li><button type="button" data-day="${iso(y, m, d)}"><i data-heat="${heat(l)}"></i>${d} ${MONTHS[m].slice(0, 3)}<span>${l.length} ${l.length === 1 ? 'thing' : 'things'}</span></button><ul>${l.map((e) => `<li><span>${mark(e)}${KINDS[e.k][1]}</span>${show(e)}</li>`).join('')}</ul></li>`).join('');
     return `<div class="cal-month">
-      <div class="cal-bar"><button type="button" class="cal-nav" data-folders>← All months</button><button type="button" class="cal-nav" data-go="-1" aria-label="Previous month">←</button><button type="button" class="cal-nav" data-go="1" aria-label="Next month">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button></div>
+      <div class="cal-bar"><button type="button" class="cal-nav" data-folders>← All months</button><button type="button" class="cal-nav" data-go="-1" aria-label="Previous month">←</button><button type="button" class="cal-nav" data-go="1" aria-label="Next month">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button><button type="button" class="cal-nav" data-import>Import planner page</button></div>
       <h3>${total} ${total === 1 ? 'thing' : 'things'} logged in ${MONTHS[m]} ${y}</h3>
       <div class="cal-card">
         <div class="cal-grid">${cells}</div>
@@ -117,11 +125,18 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
 
   function dayLabel(id) {
     const [y, m, d] = id.split('-').map(Number), list = data[id] || [], date = new Date(y, m - 1, d);
-    const rows = list.map((e, i) => `<li><span>${pad(i + 1)}</span><span>${KINDS[e.k][0]}</span><span>${esc(e.t)}</span><button type="button" data-del="${i}" aria-label="Remove: ${esc(e.t)}">×</button></li>`).join('');
+    // tasks from a planner page are grouped by how far they got; typed entries follow
+    const row = (e, i) => `<li><span>${pad(i + 1)}</span><span>${KINDS[e.k][0]}</span><span>${show(e)}</span><button type="button" data-del="${i}" aria-label="Remove: ${esc(name(e))}">×</button></li>`;
+    const marked = list.some((e) => e.s !== undefined);
+    const rows = !marked ? `<ol class="lb-list">${list.map(row).join('')}</ol>` : [2, 1, 0, undefined].map((v) => {
+      const part = list.map((e, i) => [e, i]).filter(([e]) => e.s === v);
+      return part.length ? `<h4>${v === undefined ? 'LOGGED' : STATUS[v].toUpperCase()} · ${part.length}</h4><ol class="lb-list">${part.map(([e, i]) => row(e, i)).join('')}</ol>` : '';
+    }).join('');
     return `<article class="label" aria-label="${d} ${MONTHS[m - 1]} ${y}">
       ${head(`TO-${y}-${pad(m)}${pad(d)}<br />${DAYS[(date.getDay() + 6) % 7].toUpperCase()}${pad(list.length)}-`, [...MADE.slice(0, 6), `${d} ${MONTHS[m - 1]} ${y}${id === todayIso() ? ' · Today' : ''}`])}
-      ${list.length ? `<ol class="lb-list">${rows}</ol>` : '<p class="lb-empty">Nothing logged for this day yet.</p>'}
+      ${list.length ? rows : '<p class="lb-empty">Nothing logged for this day yet.</p>'}
       <form class="lb-add"><select name="k" aria-label="Kind">${KINDS.map(([c, n], k) => `<option value="${k}">${c} ${n}</option>`).join('')}</select><input name="t" type="text" maxlength="140" placeholder="What did you do?" aria-label="What you did" autocomplete="off" required /><button type="submit">Add</button></form>
+      <button type="button" class="lb-import" data-import>Import a planner page</button>
       ${note ? `<p class="lb-empty" role="alert">${note}</p>` : ''}
       ${care(new Set(list.map((e) => e.k)))}
       ${foot()}
@@ -134,8 +149,9 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     return `<article class="label" aria-label="${MONTHS[m]} ${y} summary">
       ${head(`TO-${y}-${pad(m + 1)}SUM<br />D${pad(days.length)}-N${pad(total)}-`, [...MADE.slice(0, 6), `${MONTHS[m]} ${y} · Monthly summary`])}
       ${total ? `<p class="lb-stat">${total} ${total === 1 ? 'thing' : 'things'} done on ${days.length} of ${new Date(y, m + 1, 0).getDate()} days</p>
+      ${tally(all) ? `<p>${tally(all)}</p>` : ''}
       <ul class="lb-mix">${mix.map(([c, n, v]) => `<li><span>${c}</span><span>${Math.round(v / total * 100)}%</span><span>${n} (${v})</span></li>`).join('')}</ul>
-      ${days.map(([d, l]) => `<h4>${pad(d)} ${MONTHS[m].slice(0, 3).toUpperCase()}</h4><ol class="lb-list">${l.map((e, i) => `<li><span>${pad(i + 1)}</span><span>${KINDS[e.k][0]}</span><span>${esc(e.t)}</span></li>`).join('')}</ol>`).join('')}`
+      ${days.map(([d, l]) => `<h4>${pad(d)} ${MONTHS[m].slice(0, 3).toUpperCase()}</h4><ol class="lb-list">${l.map((e, i) => `<li><span>${pad(i + 1)}</span><span>${KINDS[e.k][0]}</span><span>${mark(e)}${show(e)}</span></li>`).join('')}</ol>`).join('')}`
     : '<p class="lb-empty">Nothing was logged this month.</p>'}
       ${care(new Set(all.map((e) => e.k)))}
       ${foot()}
@@ -149,6 +165,112 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     note = '';
     const sel = root.querySelector('.lb-add select'); if (sel && kind) sel.value = kind;
     if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
+    root.querySelectorAll('img[data-strip]').forEach(async (im) => {
+      const u = await stripUrl(im.dataset.strip).catch(() => null);
+      if (u) im.src = u; else im.replaceWith('Handwritten task (its photo is not in this browser)');
+    });
+  }
+
+  // ---- a planner page, from a photo or the camera, cut into tasks to add to a day
+  function openImport(day, back) {
+    const box = document.createElement('div');
+    box.className = 'cal-import'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Import a planner page');
+    box.innerHTML = `<div class="ci-box">
+      <header><h3>Import a planner page</h3><button type="button" data-close aria-label="Close">×</button></header>
+      <p>Use a page where each task starts with a coloured dot: <i class="st" data-s="2"></i> green for fully done, <i class="st" data-s="1"></i> yellow for partly done, <i class="st" data-s="0"></i> red for not done. The handwriting is kept as a picture; type a task out if you want it as text.</p>
+      <div class="ci-src"><label class="ci-file">Upload a photo<input type="file" accept="image/*" /></label><button type="button" data-cam>Use the camera</button></div>
+      <div class="ci-cam" hidden><video muted playsinline></video><div><button type="button" data-snap>Take the photo</button><button type="button" data-camoff>Cancel</button></div></div>
+      <p class="ci-msg" role="status"></p>
+      <form class="ci-result" hidden>
+        <div class="ci-head"></div>
+        <div class="ci-meta"><label>Day <input type="date" name="day" required /></label><label>Kind <select name="k">${KINDS.map(([c, n], k) => `<option value="${k}">${c} ${n}</option>`).join('')}</select></label><button type="button" data-all="1">Select all</button><button type="button" data-all="0">Select none</button></div>
+        <ol class="ci-tasks"></ol>
+        <button type="submit">Add to the calendar</button>
+      </form></div>`;
+    const $ = (q) => box.querySelector(q), msg = $('.ci-msg'), form = $('.ci-result'), list = $('.ci-tasks'), video = $('video');
+    const outside = [...document.querySelectorAll('body > header, main')];
+    let stream = null, tasks = [], adding = false;
+    const camOff = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; $('.ci-cam').hidden = true; };
+    const close = () => { camOff(); removeEventListener('keydown', onKey, true); outside.forEach((el) => { el.inert = false; }); box.remove(); (back && back.isConnected ? back : root.querySelector('[data-import]'))?.focus({ preventScroll: true }); };
+    const count = () => { const n = list.querySelectorAll('input[type=checkbox]:checked').length, b = form.querySelector('[type=submit]'); b.textContent = `Add ${n} ${n === 1 ? 'task' : 'tasks'} to the calendar`; b.disabled = !n; };
+    function found(source) {
+      let page;
+      try { page = readPage(source); } catch { page = { tasks: [] }; }
+      tasks = page.tasks; list.textContent = ''; $('.ci-head').textContent = '';
+      form.hidden = !tasks.length;
+      msg.textContent = tasks.length ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'} found. Untick any you do not want, and check each status.` : 'No coloured dots were found on that picture. Mark each task with a green, yellow or red dot and try again in good light.';
+      if (!tasks.length) { $('.ci-file input').focus({ preventScroll: true }); return; }
+      if (page.head) $('.ci-head').append(page.head);
+      form.elements.day.value = day;
+      tasks.forEach((t, i) => {
+        const li = document.createElement('li');
+        li.innerHTML = `<input type="checkbox" checked aria-label="Keep task ${i + 1}" /><div><select aria-label="Status of task ${i + 1}">${[2, 1, 0].map((v) => `<option value="${v}"${v === t.s ? ' selected' : ''}>${STATUS[v]}</option>`).join('')}</select><input type="text" maxlength="140" placeholder="Type it out (optional)" aria-label="Text of task ${i + 1}" autocomplete="off" /></div>`;
+        li.dataset.s = t.s; li.querySelector('div').prepend(t.strip);
+        list.append(li);
+      });
+      count(); form.elements.day.focus({ preventScroll: true });
+    }
+    // caught before the hand control's own Escape, which would switch the camera off
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); }
+      if (e.key !== 'Tab') return;
+      // Tab stays inside the panel; the hand-control panel beside it is still there for the hands
+      const stops = [...box.querySelectorAll('button, input, select')].filter((el) => !el.disabled && el.getClientRects().length), at = stops.indexOf(document.activeElement);
+      const to = at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : at === 0 && e.shiftKey ? stops.length - 1 : at === stops.length - 1 && !e.shiftKey ? 0 : -1;
+      if (to >= 0) { e.preventDefault(); stops[to].focus({ preventScroll: true }); }
+    };
+    addEventListener('keydown', onKey, true);
+    box.addEventListener('change', (e) => {
+      if (e.target.type === 'checkbox') count();
+      if (e.target.matches('.ci-tasks select')) e.target.closest('li').dataset.s = e.target.value;
+      if (e.target.type !== 'file' || !e.target.files[0]) return;
+      const im = new Image(), url = URL.createObjectURL(e.target.files[0]);
+      im.onload = () => { found(im); URL.revokeObjectURL(url); };
+      im.onerror = () => { tasks = []; list.textContent = ''; form.hidden = true; msg.textContent = 'That file could not be opened as a picture.'; URL.revokeObjectURL(url); };
+      im.src = url; e.target.value = '';
+    });
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('button'); if (!b) { if (e.target === box) close(); return; }
+      if ('close' in b.dataset) close();
+      else if ('camoff' in b.dataset) camOff();
+      else if (b.dataset.all) { list.querySelectorAll('input[type=checkbox]').forEach((c) => { c.checked = b.dataset.all === '1'; }); count(); }
+      else if ('snap' in b.dataset) { if (video.videoWidth) { found(video); camOff(); } }
+      else if ('cam' in b.dataset) {
+        try {
+          msg.textContent = 'Waiting for camera permission…';
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+          if (!box.isConnected) { camOff(); return; }
+          video.srcObject = stream; $('.ci-cam').hidden = false; await video.play();
+          msg.textContent = 'Hold the page flat so it fills the picture, then take the photo.';
+          $('[data-snap]').focus({ preventScroll: true });
+        } catch { camOff(); msg.textContent = 'The camera could not be opened. Upload a photo instead.'; }
+      }
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const to = form.elements.day.value, k = +form.elements.k.value; if (!to || adding) return;
+      const add = [], kept = [];
+      adding = true; // a second press while the pictures are still being kept must not add the tasks again
+      try {
+        for (const [i, li] of [...list.children].entries()) {
+          if (!li.querySelector('input[type=checkbox]').checked) continue;
+          const t = li.querySelector('input[type=text]').value.trim(), entry = { t, k, s: +li.querySelector('select').value };
+          if (!t) { entry.i = await putStrip(tasks[i].strip); kept.push(entry.i); }
+          add.push(entry);
+        }
+      } catch { kept.forEach(dropStrip); msg.textContent = 'This browser would not keep the pictures of the handwriting. Type each task out and add again.'; return; } finally { adding = false; }
+      load();
+      (data[to] ||= []).push(...add);
+      save();
+      if (note) { kept.forEach(dropStrip); msg.textContent = note; note = ''; return; }
+      const [y, m] = to.split('-').map(Number);
+      view = { y, m: m - 1 }; open = { day: to }; stage = 'month';
+      close(); render(`[data-day="${to}"]`);
+      reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 });
+    });
+    outside.forEach((el) => { el.inert = true; });
+    document.body.append(box);
+    $('.ci-file input').focus({ preventScroll: true });
   }
 
   root.addEventListener('click', (e) => {
@@ -165,12 +287,13 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       reveal(root.querySelectorAll('.cal-bar, .cal-day, .cal-feed > li, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
     } else if ('folders' in b.dataset) { stage = 'folders'; open = null; render(`[data-folder="${view.m}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
     else if (b.dataset.day) { open = { day: b.dataset.day }; render(`${b.closest('.cal-feed') ? '.cal-feed ' : ''}[data-day="${b.dataset.day}"]`); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
+    else if ('import' in b.dataset) openImport(open && open.day ? open.day : todayIso(), b);
     else if ('summary' in b.dataset) { open = { summary: true }; render('[data-summary]'); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
     else if (b.dataset.del !== undefined && open && open.day) {
       const gone = data[open.day][+b.dataset.del];
       load();
-      const list = data[open.day] || [], at = list.findIndex((x) => gone && x.t === gone.t && x.k === gone.k);
-      if (at >= 0) list.splice(at, 1);
+      const list = data[open.day] || [], at = list.findIndex((x) => gone && x.t === gone.t && x.k === gone.k && x.i === gone.i && x.s === gone.s);
+      if (at >= 0) { list.splice(at, 1); if (gone.i) dropStrip(gone.i); }
       if (!list.length) delete data[open.day];
       save(); render('.lb-add input');
     }
