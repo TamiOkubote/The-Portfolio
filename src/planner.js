@@ -50,29 +50,48 @@ export function readPage(source) {
   const gaps = marks.slice(1).map((m, i) => m.y - marks[i].y).sort((a, b) => a - b);
   const pitch = gaps.length ? gaps[Math.min(gaps.length - 1, gaps.length >> 2)] : H * 0.05; // one ruled line
   const left = Math.max(0, Math.min(...marks.map((m) => m.left)) - 4);
-  const cut = (y0, y1) => {
+  // pages are rarely photographed square on, and the lines tilt more at one end of the page than the other:
+  // around each task, find the slope at which the dark pixels pile up into the sharpest rows, and cut along it
+  const dark = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) dark[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11 < 135 ? 1 : 0;
+  const slopeAt = (yc) => {
+    const span = Math.ceil(pitch * 2.5), rows = new Float64Array(span * 2 + 1);
+    let slope = 0, best = -1;
+    for (let k = -0.15; k <= 0.1501; k += 0.005) {
+      rows.fill(0);
+      for (let x = left; x < W; x += 2) {
+        const off = k * (x - left);
+        for (let r = -span; r <= span; r++) { const y = Math.round(yc + r + off); if (y >= 0 && y < H && dark[y * W + x]) rows[r + span]++; }
+      }
+      let score = 0; for (const n of rows) score += n * n;
+      if (score > best * 1.001) { best = score; slope = k; }
+    }
+    return slope;
+  };
+  const cut = (y0, y1, slope) => {
     y0 = Math.max(0, Math.round(y0)); y1 = Math.min(H, Math.round(y1));
-    const c = Object.assign(document.createElement('canvas'), { width: W - left, height: Math.max(1, y1 - y0) });
-    c.getContext('2d').drawImage(page, left, y0, W - left, y1 - y0, 0, 0, W - left, y1 - y0);
+    const h = Math.max(1, y1 - y0), c = Object.assign(document.createElement('canvas'), { width: W - left, height: h }), cx = c.getContext('2d');
+    for (let x = 0; x < W - left; x += 4) cx.drawImage(page, left + x, y0 + slope * x, 4, h, x, 0, 4, h);
     return c;
   };
+  const slopes = marks.map((m) => slopeAt(m.y));
   // the last task has no mark below it to end on: it runs on for as many ruled lines as carry pen strokes
+  const last = marks[marks.length - 1], tilt = slopes[slopes.length - 1];
   const inked = (y0, y1) => {
     y0 = Math.max(0, Math.round(y0)); y1 = Math.min(H, Math.round(y1));
     let n = 0;
     for (let y = y0; y < y1; y++) {
       let row = 0;
-      for (let x = left; x < W; x++) { const i = (y * W + x) * 4; if (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 135) row++; }
+      for (let x = left; x < W; x++) { const r = Math.round(y + tilt * (x - left)); if (r >= 0 && r < H && dark[r * W + x]) row++; }
       if (row < (W - left) * 0.3) n += row; // a row dark most of the way across is the ruled line, not writing
     }
     return y1 - y0 > pitch * 0.5 && n / ((y1 - y0) * (W - left)) > 0.05;
   };
-  const last = marks[marks.length - 1];
   let end = last.y + pitch;
   while (end - last.y < pitch * 3.5 && inked(end - pitch * 0.47, end + pitch * 0.53)) end += pitch;
-  const tasks = marks.map((m, i) => ({ s: m.s, strip: cut(m.y - pitch * 0.5, (i + 1 < marks.length ? marks[i + 1].y : end) - pitch * 0.47) }));
+  const tasks = marks.map((m, i) => ({ s: m.s, strip: cut(m.y - pitch * 0.5, (i + 1 < marks.length ? marks[i + 1].y : end) - pitch * 0.47, slopes[i]) }));
   // whatever is written above the first task, usually the date
-  const top = marks[0].y - pitch * 0.5, head = top > pitch * 0.8 ? cut(Math.max(0, top - pitch * 2.2), top) : null;
+  const top = marks[0].y - pitch * 0.5, head = top > pitch * 0.8 ? cut(Math.max(0, top - pitch * 2.2), top, slopes[0]) : null;
   return { head, tasks };
 }
 
