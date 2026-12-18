@@ -211,7 +211,14 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       count(); form.elements.day.focus({ preventScroll: true });
     }
     // caught before the hand control's own Escape, which would switch the camera off
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); }
+      if (e.key !== 'Tab') return;
+      // Tab stays inside the panel; the hand-control panel beside it is still there for the hands
+      const stops = [...box.querySelectorAll('button, input, select')].filter((el) => !el.disabled && el.getClientRects().length), at = stops.indexOf(document.activeElement);
+      const to = at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : at === 0 && e.shiftKey ? stops.length - 1 : at === stops.length - 1 && !e.shiftKey ? 0 : -1;
+      if (to >= 0) { e.preventDefault(); stops[to].focus({ preventScroll: true }); }
+    };
     addEventListener('keydown', onKey, true);
     box.addEventListener('change', (e) => {
       if (e.target.type === 'checkbox') count();
@@ -219,7 +226,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       if (e.target.type !== 'file' || !e.target.files[0]) return;
       const im = new Image(), url = URL.createObjectURL(e.target.files[0]);
       im.onload = () => { found(im); URL.revokeObjectURL(url); };
-      im.onerror = () => { msg.textContent = 'That file could not be opened as a picture.'; URL.revokeObjectURL(url); };
+      im.onerror = () => { tasks = []; list.textContent = ''; form.hidden = true; msg.textContent = 'That file could not be opened as a picture.'; URL.revokeObjectURL(url); };
       im.src = url; e.target.value = '';
     });
     box.addEventListener('click', async (e) => {
