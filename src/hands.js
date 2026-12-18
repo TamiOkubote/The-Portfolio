@@ -20,6 +20,7 @@ const POINT_REPEAT = 550; // ms between scrolls while it keeps pointing
 // the hologram is drawn smaller than the hand appears to the camera: [scale, longest palm in px]
 const SIZES = { small: [0.55, 78], medium: [0.75, 108], large: [1, 150] };
 const SIZE_KEY = 'tami-hand-size';
+const HOLO_KEY = 'tami-cam-hands', MIN_KEY = 'tami-hud-min';
 const PUSH = 1.3;         // how much both hands must grow on screen to count as a push
 
 // [name, how to do it, what happens on screen]
@@ -96,14 +97,15 @@ export async function createHands({ web, onStop, debug = false }) {
   const hud = document.createElement('aside');
   hud.id = 'hands-hud';
   hud.innerHTML = `
-    <div class="hh-cam"><video muted playsinline></video><canvas aria-hidden="true"></canvas></div>
+    <div class="hh-cam"><video muted playsinline></video><canvas aria-hidden="true"></canvas><button type="button" class="hh-holo">Hologram</button></div>
     <div class="hh-main">
-      <p class="hh-status">Starting…</p>
+      <div class="hh-top"><p class="hh-status">Starting…</p><button type="button" class="hh-min">Minimise</button></div>
       <p class="hh-note">Video stays on this device.</p>
       <div class="hh-row"><button type="button" class="hh-help" aria-expanded="true">Gestures</button><button type="button" class="hh-tour">Tutorial</button><button type="button" class="hh-off">Turn off</button></div>
       <div class="hh-row hh-size" role="group" aria-label="Hand size"><span>Hand size</span>${Object.keys(SIZES).map((s) => `<button type="button" data-size="${s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
     </div>
-    <dl class="hh-legend">${LEGEND.map(([k, how, see]) => `<div><dt>${k}</dt><dd>${how} <em>${see}</em></dd></div>`).join('')}</dl>`;
+    <dl class="hh-legend">${LEGEND.map(([k, how, see]) => `<div><dt>${k}</dt><dd>${how} <em>${see}</em></dd></div>`).join('')}</dl>
+    <button type="button" class="hh-restore" aria-label="Show the hand control panel">Hand control</button>`;
   document.body.append(overlay, hud);
   const cam = hud.querySelector('.hh-cam canvas'), camCtx = cam.getContext('2d');
   const video = hud.querySelector('video'), statusEl = hud.querySelector('.hh-status'), help = hud.querySelector('.hh-help');
@@ -116,6 +118,18 @@ export async function createHands({ web, onStop, debug = false }) {
   const setSize = (s) => { size = s; sizeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === s))); };
   setSize(size);
   sizeBtns.forEach((b) => b.addEventListener('click', () => { setSize(b.dataset.size); try { localStorage.setItem(SIZE_KEY, size); } catch { /* lasts for this visit only */ } }));
+  // two choices kept between visits: the hologram over the camera picture, and the panel shrunk to one button
+  const keep = (k, v) => { try { localStorage.setItem(k, v); } catch { /* lasts for this visit only */ } };
+  const kept = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const holoBtn = hud.querySelector('.hh-holo'), minBtn = hud.querySelector('.hh-min'), restore = hud.querySelector('.hh-restore');
+  let holo = kept(HOLO_KEY) !== 'off';
+  const setHolo = (on) => { holo = on; holoBtn.setAttribute('aria-pressed', String(on)); };
+  setHolo(holo);
+  holoBtn.addEventListener('click', () => { setHolo(!holo); keep(HOLO_KEY, holo ? 'on' : 'off'); });
+  const setMin = (on, focus) => { hud.classList.toggle('is-min', on); keep(MIN_KEY, on ? 'on' : 'off'); if (focus) (on ? restore : minBtn).focus(); };
+  if (kept(MIN_KEY) === 'on') hud.classList.add('is-min');
+  minBtn.addEventListener('click', () => setMin(true, true));
+  restore.addEventListener('click', () => setMin(false, true));
   const quit = () => { cleanup(); onStop(); };
   hud.querySelector('.hh-off').addEventListener('click', quit);
   const onKey = (e) => { if (e.key === 'Escape') quit(); };
@@ -324,6 +338,7 @@ export async function createHands({ web, onStop, debug = false }) {
     if (cam.width !== Math.round(cw * dpr) || cam.height !== Math.round(ch * dpr)) { cam.width = Math.round(cw * dpr); cam.height = Math.round(ch * dpr); }
     camCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     camCtx.clearRect(0, 0, cw, ch);
+    if (!holo) return;
     const s = Math.max(cw / vw, ch / vh);
     for (const h of live) drawHand(camCtx, h.raw.map((q) => ({ x: cw / 2 + (0.5 - q.x) * vw * s, y: ch / 2 + (q.y - 0.5) * vh * s })), TINT[h.gesture]);
   }
