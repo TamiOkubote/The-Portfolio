@@ -189,7 +189,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       </form></div>`;
     const $ = (q) => box.querySelector(q), msg = $('.ci-msg'), form = $('.ci-result'), list = $('.ci-tasks'), video = $('video');
     const outside = [...document.querySelectorAll('body > header, main')];
-    let stream = null, tasks = [];
+    let stream = null, tasks = [], adding = false;
     const camOff = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; $('.ci-cam').hidden = true; };
     const close = () => { camOff(); removeEventListener('keydown', onKey, true); outside.forEach((el) => { el.inert = false; }); box.remove(); (back && back.isConnected ? back : root.querySelector('[data-import]'))?.focus({ preventScroll: true }); };
     const count = () => { const n = list.querySelectorAll('input[type=checkbox]:checked').length, b = form.querySelector('[type=submit]'); b.textContent = `Add ${n} ${n === 1 ? 'task' : 'tasks'} to the calendar`; b.disabled = !n; };
@@ -241,8 +241,9 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const to = form.elements.day.value, k = +form.elements.k.value; if (!to) return;
+      const to = form.elements.day.value, k = +form.elements.k.value; if (!to || adding) return;
       const add = [], kept = [];
+      adding = true; // a second press while the pictures are still being kept must not add the tasks again
       try {
         for (const [i, li] of [...list.children].entries()) {
           if (!li.querySelector('input[type=checkbox]').checked) continue;
@@ -250,7 +251,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
           if (!t) { entry.i = await putStrip(tasks[i].strip); kept.push(entry.i); }
           add.push(entry);
         }
-      } catch { kept.forEach(dropStrip); msg.textContent = 'This browser would not keep the pictures of the handwriting. Type each task out and add again.'; return; }
+      } catch { kept.forEach(dropStrip); msg.textContent = 'This browser would not keep the pictures of the handwriting. Type each task out and add again.'; return; } finally { adding = false; }
       load();
       (data[to] ||= []).push(...add);
       save();
