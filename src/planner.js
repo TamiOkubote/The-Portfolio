@@ -60,8 +60,12 @@ export function readPage(source) {
   const inked = (y0, y1) => {
     y0 = Math.max(0, Math.round(y0)); y1 = Math.min(H, Math.round(y1));
     let n = 0;
-    for (let y = y0; y < y1; y++) for (let x = left; x < W; x++) { const i = (y * W + x) * 4; if (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 110) n++; }
-    return y1 - y0 > pitch * 0.5 && n / ((y1 - y0) * (W - left)) > 0.012;
+    for (let y = y0; y < y1; y++) {
+      let row = 0;
+      for (let x = left; x < W; x++) { const i = (y * W + x) * 4; if (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 135) row++; }
+      if (row < (W - left) * 0.3) n += row; // a row dark most of the way across is the ruled line, not writing
+    }
+    return y1 - y0 > pitch * 0.5 && n / ((y1 - y0) * (W - left)) > 0.05;
   };
   const last = marks[marks.length - 1];
   let end = last.y + pitch;
