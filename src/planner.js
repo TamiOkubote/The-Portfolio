@@ -56,16 +56,18 @@ export function readPage(source) {
   for (let i = 0; i < W * H; i++) dark[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11 < 135 ? 1 : 0;
   const slopeAt = (yc) => {
     const span = Math.ceil(pitch * 2.5), rows = new Float64Array(span * 2 + 1);
-    let slope = 0, best = -1;
-    for (let k = -0.15; k <= 0.1501; k += 0.005) {
+    const score = (k) => {
       rows.fill(0);
       for (let x = left; x < W; x += 2) {
         const off = k * (x - left);
         for (let r = -span; r <= span; r++) { const y = Math.round(yc + r + off); if (y >= 0 && y < H && dark[y * W + x]) rows[r + span]++; }
       }
-      let score = 0; for (const n of rows) score += n * n;
-      if (score > best * 1.001) { best = score; slope = k; }
-    }
+      let sum = 0; for (const n of rows) sum += n * n;
+      return sum;
+    };
+    // level unless a tilt is clearly sharper, so faint writing with nothing to measure is left as it is
+    let slope = 0, best = score(0) * 1.02;
+    for (let k = -0.15; k <= 0.1501; k += 0.005) { const sc = score(k); if (sc > best) { best = sc; slope = k; } }
     return slope;
   };
   const cut = (y0, y1, slope) => {
