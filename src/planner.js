@@ -56,7 +56,17 @@ export function readPage(source) {
     c.getContext('2d').drawImage(page, left, y0, W - left, y1 - y0, 0, 0, W - left, y1 - y0);
     return c;
   };
-  const tasks = marks.map((m, i) => ({ s: m.s, strip: cut(m.y - pitch * 0.5, (i + 1 < marks.length ? marks[i + 1].y : m.y + pitch) - pitch * 0.47) }));
+  // the last task has no mark below it to end on: it runs on for as many ruled lines as carry pen strokes
+  const inked = (y0, y1) => {
+    y0 = Math.max(0, Math.round(y0)); y1 = Math.min(H, Math.round(y1));
+    let n = 0;
+    for (let y = y0; y < y1; y++) for (let x = left; x < W; x++) { const i = (y * W + x) * 4; if (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 110) n++; }
+    return y1 - y0 > pitch * 0.5 && n / ((y1 - y0) * (W - left)) > 0.012;
+  };
+  const last = marks[marks.length - 1];
+  let end = last.y + pitch;
+  while (end - last.y < pitch * 3.5 && inked(end - pitch * 0.47, end + pitch * 0.53)) end += pitch;
+  const tasks = marks.map((m, i) => ({ s: m.s, strip: cut(m.y - pitch * 0.5, (i + 1 < marks.length ? marks[i + 1].y : end) - pitch * 0.47) }));
   // whatever is written above the first task, usually the date
   const top = marks[0].y - pitch * 0.5, head = top > pitch * 0.8 ? cut(Math.max(0, top - pitch * 2.2), top) : null;
   return { head, tasks };
@@ -69,7 +79,8 @@ const db = () => dbp ||= new Promise((ok, no) => {
   r.onupgradeneeded = () => r.result.createObjectStore('strips');
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 });
-const tx = async (mode, fn) => { const s = (await db()).transaction('strips', mode).objectStore('strips'); return new Promise((ok, no) => { const r = fn(s); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); };
+// settles once the whole transaction has committed, not when the request inside it succeeds
+const tx = async (mode, fn) => { const t = (await db()).transaction('strips', mode); return new Promise((ok, no) => { const r = fn(t.objectStore('strips')); t.oncomplete = () => ok(r.result); t.onabort = t.onerror = () => no(t.error || r.error); }); };
 const urls = new Map();
 export async function putStrip(canvas) {
   const w = Math.min(520, canvas.width), small = Object.assign(document.createElement('canvas'), { width: w, height: Math.round(canvas.height * w / canvas.width) });
