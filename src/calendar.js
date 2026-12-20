@@ -99,9 +99,9 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   const named = (a, b) => a.n === b.n && a.t === b.t;
   const whereIs = (was, i) => {
     if (!was) return -1;
-    if (goals[i] && same(goals[i], was)) return i;
+    if (goals[i] && named(goals[i], was)) return i;
     const full = goals.findIndex((g) => same(g, was));
-    return full >= 0 ? full : goals[i] && named(goals[i], was) ? i : goals.findIndex((g) => named(g, was));
+    return full >= 0 ? full : goals.findIndex((g) => named(g, was));
   };
   const saveGoals = () => { try { localStorage.setItem(GOALS, JSON.stringify(goals)); } catch { note = 'This browser would not save that change.'; loadGoals(); } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
