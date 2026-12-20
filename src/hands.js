@@ -271,7 +271,7 @@ export async function createHands({ web, onStop, debug = false }) {
       if (h.gesture === 'pinch' && !p) startPinch(h, now);
       else if (h.gesture !== 'pinch' && p) h.pinch = null;
       else if (p) {
-        p.held += Math.min(now - p.at, 100); p.at = now; // a stalled camera does not count as time held
+        p.held += Math.min(now - p.at, 250); p.at = now; // a slow camera counts in full, a stalled one does not
         if (!p.moved && Math.hypot(h.x - p.x0, h.y - p.y0) > DRAG_START) {
           p.moved = true;
           if (clickableAt(p.x0, p.y0)) p.mode = 'none';
