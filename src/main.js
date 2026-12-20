@@ -19,7 +19,6 @@ const nav = $('#nav');
 const solid = () => {
   const sec = $('#intro');
   nav.classList.toggle('is-solid', sec.hidden || scrollY > sec.offsetTop + sec.offsetHeight - innerHeight - 4);
-  nav.classList.toggle('on-light', !sec.hidden && scrollY < sec.offsetTop - 40); // over the pale opening screen
 };
 createPages({ onShow: () => { stopPlay(); solid(); } });
 

@@ -60,7 +60,6 @@ export function createPages({ onShow = () => {} } = {}) {
     document.body.dataset.page = id;
     for (const k of IDS) sections[k].hidden = k !== id;
     document.getElementById('index').hidden = id !== 'intro';
-    document.getElementById('opener').hidden = id !== 'intro';
     links.forEach((a) => a.classList.toggle('is-current', a.getAttribute('href') === '#' + id));
     dispatchEvent(new Event('resize')); // canvases on a page that was hidden have no size until now
     scrollTo({ top, behavior: 'instant' });

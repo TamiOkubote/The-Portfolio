@@ -4,13 +4,17 @@ import { CLIPS } from './tutorial-data.js';
 
 // name, how to do it, what happens, animation
 export const LEGEND = [
-  ['Pinch twice', 'Tap thumb and index finger together twice.', 'Clicks what the ring is on. The ring fills after the first pinch and flashes on the click.', 'pinch'],
+  ['Pinch and hold', 'Touch thumb and index finger together and keep them there.', 'A circle loads around the ring. When it closes, it clicks what the ring is on. Let go early to cancel.', 'hold'],
   ['Push out', 'Hold both open palms near your chest, then push them towards the camera.', 'The web zooms out. If a light is open, it closes and the whole web comes back.', 'push'],
   ['Grab in', 'Hold an open hand out, then curl it closed and pull it back, like "come here".', 'The web zooms in on the light nearest the ring.', 'grab'],
   ['Point up', 'Point your index finger up, other fingers curled. Hold it, or point again and again.', 'The page scrolls up, once for each point and again while you hold it.', 'point'],
   ['Swipe down', 'Point your fingers up, then flick them down.', 'The page scrolls down.', 'down'],
-  ['Pinch and drag', 'Pinch, hold and move your hand.', 'Selects text, or turns the web.', 'drag'],
+  ['Pinch and drag', 'Pinch, then move your hand straight away.', 'Selects text, or turns the web.', 'drag'],
 ];
+
+// pinch and hold: the recorded pinch, kept closed for a second while its circle loads
+const SHUT = 5, KEPT = 12;
+CLIPS.hold = [...CLIPS.pinch.slice(0, SHUT + 1), ...Array(KEPT).fill(CLIPS.pinch[SHUT]), ...CLIPS.pinch.slice(14)];
 
 const FPS = 12, REST = 0.7; // seconds held on the last frame before the loop starts again
 
@@ -47,6 +51,12 @@ export function createTutorial(root) {
       const next = b[n] || hand, pts = [];
       for (let j = 0; j < 42; j += 2) pts.push({ x: ox + (hand[j] + (next[j] - hand[j]) * f) / 1000 * side, y: oy + (hand[j + 1] + (next[j + 1] - hand[j + 1]) * f) / 1000 * side });
       drawHand(ctx, pts);
+      const load = frames === CLIPS.hold ? Math.min((t - SHUT) / KEPT, 1) : 0;
+      if (load > 0 && t < SHUT + KEPT + 2) {
+        const x = (pts[4].x + pts[8].x) / 2, y = (pts[4].y + pts[8].y) / 2;
+        ctx.save(); ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = '#5fe3ff';
+        ctx.beginPath(); ctx.arc(x, y, 16, -Math.PI / 2, -Math.PI / 2 + load * Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
     });
   }
 

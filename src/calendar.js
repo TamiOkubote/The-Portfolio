@@ -135,20 +135,22 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   }
   function overview() {
     const { y } = view, all = goals.length ? goals.reduce((a, g) => a + share(g), 0) / goals.length : 0;
-    let logged = 0, active = 0, rows = `<span></span>${Array.from({ length: 31 }, (_, d) => `<span class="yr-n">${d + 1}</span>`).join('')}`;
+    // one block a month, each laid out as a calendar: weekdays across, Monday first
+    let logged = 0, active = 0, rows = '';
     MONTHS.forEach((name, m) => {
-      const n = new Date(y, m + 1, 0).getDate();
-      rows += `<button type="button" class="yr-m" data-folder="${m}" aria-label="Open ${name} ${y}">${name.slice(0, 3)}</button>`;
-      for (let d = 1; d <= 31; d++) {
-        if (d > n) { rows += '<span></span>'; continue; }
+      const n = new Date(y, m + 1, 0).getDate(), first = (new Date(y, m, 1).getDay() + 6) % 7;
+      let cells = '<span></span>'.repeat(first), count = 0;
+      for (let d = 1; d <= n; d++) {
         const id = iso(y, m, d), list = data[id] || [], ahead = id > todayIso();
-        if (list.length) { logged += list.length; active++; }
-        rows += `<button type="button" class="yr-d${id === todayIso() ? ' is-today' : ''}" data-day="${id}" data-heat="${ahead && !list.length ? 'ahead' : heat(list)}" title="${d} ${name}: ${list.length ? `${list.length} logged` : ahead ? 'not yet' : 'nothing'}" aria-label="${d} ${name} ${y}, ${list.length} ${list.length === 1 ? 'entry' : 'entries'}"></button>`;
+        if (list.length) { count += list.length; active++; }
+        cells += `<button type="button" class="yr-d${id === todayIso() ? ' is-today' : ''}" data-day="${id}" data-heat="${ahead && !list.length ? 'ahead' : heat(list)}" title="${d} ${name}: ${list.length ? `${list.length} logged` : ahead ? 'not yet' : 'nothing'}" aria-label="${d} ${name} ${y}, ${list.length} ${list.length === 1 ? 'entry' : 'entries'}"></button>`;
       }
+      logged += count;
+      rows += `<section class="yr-mo${y === today.getFullYear() && m === today.getMonth() ? ' is-now' : ''}"><button type="button" class="yr-m" data-folder="${m}" aria-label="Open ${name} ${y}">${name}<span>${count || ''}</span></button><div class="yr-days">${cells}</div></section>`;
     });
     return goalsWin() + win(`${y} · Year at a glance`, `<div class="ov-hero"><div><h3 class="ov-year">${y}<i>.</i></h3><p>${logged} ${logged === 1 ? 'thing' : 'things'} logged on ${active} ${active === 1 ? 'day' : 'days'}</p>
         <div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav" data-go="0">Today</button><button type="button" class="cal-nav" data-folders>Months</button></div></div>${mountain(all)}</div>
-      <div class="yr-wrap"><div class="yr">${rows}</div></div>
+      <div class="yr">${rows}</div>
       <p class="cal-key" aria-hidden="true">Less${HEAT.map((t, i) => `<i data-heat="${i}" title="${t}"></i>`).join('')}More</p>`, 'os-year');
   }
 

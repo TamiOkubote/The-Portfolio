@@ -13,8 +13,8 @@ const NAME = { pinch: 'Pinch', closed: 'Closed hand', point: 'Pointing up', down
 const CLICKABLE = 'a[href], button, [role="button"], input, select, textarea, summary, label';
 const REACH = 1.3;        // the middle of the camera frame covers the whole window
 const DRAG_START = 22;    // px a pinch may drift before it becomes a drag
-const TAP_DRIFT = 70;     // px the ring may move during one quick pinch of a click
-const DOUBLE = 800;       // ms allowed between the two pinches of a click
+const TAP_DRIFT = 70;     // px the ring may wander while a held pinch loads its click
+const HOLD = 900;         // ms a pinch is held before it clicks
 const FLICK = 450;        // ms a hand may take to turn over in a swipe
 const POINT_REPEAT = 550; // ms between scrolls while it keeps pointing
 // the hologram is drawn smaller than the hand appears to the camera: [scale, longest palm in px]
@@ -220,30 +220,20 @@ export async function createHands({ web, onStop, debug = false }) {
   function handFor(key) {
     let h = hands.get(key);
     if (!h) {
-      h = { key, isPinch: createPinch(), stanceOf: createStance(), sx: createSmoother(), sy: createSmoother(), px: createSmoother(), py: createSmoother(), gesture: null, stance: null, since: 0, left: {}, pinch: null, taps: null, grabbed: false, flash: 0, sizes: [], size: 0, pts: [], x: 0, y: 0, cx: 0, cy: 0, seen: 0, born: performance.now() };
+      h = { key, isPinch: createPinch(), stanceOf: createStance(), sx: createSmoother(), sy: createSmoother(), px: createSmoother(), py: createSmoother(), gesture: null, stance: null, since: 0, left: {}, pinch: null, grabbed: false, flash: 0, sizes: [], size: 0, pts: [], x: 0, y: 0, cx: 0, cy: 0, seen: 0, born: performance.now() };
       hands.set(key, h);
     }
     return h;
   }
   let pushReady = true, pushAt = 0;
 
-  // A pinch that was not a drag counts towards a click: the second one, soon after the first
-  // and in about the same place, clicks. Any more in the same run are ignored.
+  // A pinch held in about the same place loads a circle round the ring; when the circle closes, it clicks.
+  // Letting go, wandering off or starting a drag before then cancels it.
   function startPinch(h, now) {
     glide.v = 0;
-    h.pinch = { t0: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null };
-    const t = h.taps;
-    if (!t || !t.n || now - t.t > DOUBLE || Math.hypot(h.x - t.x, h.y - t.y) > TAP_DRIFT * 2) { h.taps = { n: 0, x: h.x, y: h.y, t: now }; return; }
-    if (t.n === 1) { caption('Pinch twice', tap(h.x, h.y)); h.flash = now; }
-    if (t.n >= 1) { h.pinch.moved = true; h.pinch.mode = 'none'; t.n = 2; t.t = now; }
+    h.pinch = { t0: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null, fired: false, off: false };
   }
-  function endPinch(h, now, cancelled) {
-    const p = h.pinch, t = h.taps; h.pinch = null;
-    if (!p || !t) return;
-    if (t.n >= 2) t.t = now;
-    else if (!cancelled && !p.lost && now - p.t0 < 600) { t.n = 1; t.t = now; }
-    else h.taps = null;
-  }
+  const loading = (h, now) => { const p = h.pinch; return !p || p.fired || p.off ? 0 : Math.min((now - p.t0) / HOLD, 1); };
 
   // One tracking result: { landmarks, worldLandmarks, handedness } as MediaPipe returns it.
   function process(res, now) {
@@ -255,7 +245,7 @@ export async function createHands({ web, onStop, debug = false }) {
       seenKeys.add(key);
       const h = handFor(key);
       if (!h.seen) h.born = now;
-      if (h.pinch && h.missed && now - h.seen > 120) h.pinch.lost = true; // tracking dropped out: not a click
+      if (h.pinch && h.missed && now - h.seen > 120) h.pinch.off = true; // tracking dropped out: not a click
       h.missed = false;
       h.seen = now;
       h.raw = lm;
@@ -271,15 +261,15 @@ export async function createHands({ web, onStop, debug = false }) {
     });
     for (const h of hands.values()) {
       if (h.seen !== now) h.missed = true;
-      if (now - h.seen > 300) { endPinch(h, now, true); hands.delete(h.key); }
+      if (now - h.seen > 300) hands.delete(h.key);
     }
     const live = [...hands.values()].filter((h) => h.seen === now);
 
-    // pinch twice: click. Pinch, hold and drag: select text or turn the web
+    // pinch and hold: click. Pinch and drag: select text or turn the web
     for (const h of live) {
       const p = h.pinch;
       if (h.gesture === 'pinch' && !p) startPinch(h, now);
-      else if (h.gesture !== 'pinch' && p) endPinch(h, now, Math.hypot(h.x - p.x0, h.y - p.y0) > TAP_DRIFT);
+      else if (h.gesture !== 'pinch' && p) h.pinch = null;
       else if (p) {
         if (!p.moved && Math.hypot(h.x - p.x0, h.y - p.y0) > DRAG_START) {
           p.moved = true;
@@ -293,6 +283,8 @@ export async function createHands({ web, onStop, debug = false }) {
           if (c && c.node.ownerDocument === p.anchor.node.ownerDocument) c.node.ownerDocument.getSelection().setBaseAndExtent(p.anchor.node, p.anchor.offset, c.node, c.offset);
         }
         p.lx = h.x; p.ly = h.y;
+        if (p.mode === 'orbit' || p.mode === 'select' || Math.hypot(h.x - p.x0, h.y - p.y0) > TAP_DRIFT) p.off = true;
+        if (loading(h, now) === 1) { p.fired = true; h.flash = now; caption('Pinch and hold', tap(h.x, h.y)); }
       }
     }
 
@@ -364,12 +356,18 @@ export async function createHands({ web, onStop, debug = false }) {
     ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(box.left, box.top, box.width, box.height); ctx.restore();
     for (const h of live) {
       if (h.stance === 'down' || h.stance === 'closed') continue;
-      // the ring marks the spot a pinch acts on; it fills after the first pinch of a click
-      const waiting = h.taps && h.taps.n === 1 && now - h.taps.t < DOUBLE, flash = Math.max(0, 1 - (now - h.flash) / 350);
+      // the ring marks the spot a pinch acts on; while a pinch is held a circle loads round it, and closes on the click
+      const load = loading(h, now), flash = Math.max(0, 1 - (now - h.flash) / 350);
       ctx.save();
       ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#1e7bff'; ctx.shadowBlur = 12; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(h.x, h.y, h.pinch ? 8 : 12, 0, 7); ctx.stroke();
-      if (h.pinch || waiting) { ctx.beginPath(); ctx.arc(h.x, h.y, waiting && !h.pinch ? 6 : 4, 0, 7); ctx.fill(); }
+      if (h.pinch) { ctx.beginPath(); ctx.arc(h.x, h.y, 4, 0, 7); ctx.fill(); }
+      if (load) {
+        ctx.lineWidth = 4;
+        ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(h.x, h.y, 20, 0, 7); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.strokeStyle = '#5fe3ff'; ctx.beginPath(); ctx.arc(h.x, h.y, 20, -Math.PI / 2, -Math.PI / 2 + load * Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      }
       if (flash) { ctx.globalAlpha = flash; ctx.beginPath(); ctx.arc(h.x, h.y, 12 + 30 * (1 - flash), 0, 7); ctx.stroke(); }
       ctx.restore();
     }

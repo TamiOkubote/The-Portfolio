@@ -16,7 +16,7 @@ Content lives in `src/data.js` (intro statements, web nodes and threads) and `pu
 
 | Gesture | How to do it | What happens |
 |---|---|---|
-| Pinch twice | Tap thumb and index finger together twice | Clicks what the ring is on |
+| Pinch and hold | Touch thumb and index finger together and keep them there | A circle loads around the ring, then it clicks what the ring is on |
 | Push out | Both open palms near your chest, then push them towards the camera | The web zooms out; an open light closes and the whole web comes back |
 | Grab in | An open hand held out, then curled closed and pulled back, like "come here" | The web zooms in on the light nearest the ring |
 | Point up | Index finger pointing up, other fingers curled; hold it or point again and again | The page scrolls up, once per point and again while held |
