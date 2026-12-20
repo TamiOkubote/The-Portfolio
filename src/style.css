@@ -387,7 +387,6 @@ img.strip { display: block; width: 100%; max-width: 420px; height: auto; border-
 #hand-keyboard button.hk-advance, #hand-keyboard button[aria-pressed="true"] { background: #e9f26b36; border-color: #e9f26b9c; color: #f6ff9e; font-weight: 650; }
 #hand-keyboard button:is(:hover, .hand-hover, :active) { background: #5fe3ff55; color: white; outline: 2px solid #5fe3ff; outline-offset: 1px; box-shadow: 0 0 16px #3adfff66; }
 body:has(#hand-keyboard) #hands-caption { top: 8px; bottom: auto; }
-.cal-import:has(#hand-keyboard) { z-index: 91; }
 @media (max-width: 1020px) {
   #hand-keyboard { left: 4px; right: 4px; border-radius: 14px; }
   body:has(#hand-keyboard) #hands-hud { visibility: hidden; }
