@@ -93,6 +93,9 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   let goals = [], editing = null; // editing: the goal being changed, 'new', or nothing
   const loadGoals = () => { try { const g = JSON.parse(localStorage.getItem(GOALS)); goals = Array.isArray(g) ? g.filter((x) => x && typeof x.n === 'string' && x.t >= 1 && x.c >= 0) : []; } catch { /* keep what is in memory */ } };
   loadGoals();
+  // the goal that was on screen, found again after re-reading: at its old place if it is still there, else by its values
+  const same = (a, b) => a.n === b.n && a.t === b.t && a.c === b.c;
+  const whereIs = (was, i) => !was ? -1 : goals[i] && same(goals[i], was) ? i : goals.findIndex((g) => same(g, was));
   const saveGoals = () => { try { localStorage.setItem(GOALS, JSON.stringify(goals)); } catch { note = 'This browser would not save that change.'; loadGoals(); } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
   let today = now(), note = '';
@@ -354,9 +357,9 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     else if (b.dataset.goalEdit) { editing = +b.dataset.goalEdit; render('.goal-form input'); }
     else if (b.dataset.goalIdea || b.dataset.goalStep || b.dataset.goalDel) {
       // found again by name after re-reading, so a change made in another tab is not overwritten
-      const was = goals[+b.dataset.i ?? -1] || goals[+b.dataset.goalDel];
+      const i = +(b.dataset.i ?? b.dataset.goalDel), was = goals[i];
       loadGoals();
-      const at = was ? goals.findIndex((g) => g.n === was.n && g.t === was.t) : -1;
+      const at = whereIs(was, i);
       let focus = '[data-goal-new]';
       if (b.dataset.goalIdea) { if (!goals.some((g) => g.n === b.dataset.goalIdea)) goals.push({ n: b.dataset.goalIdea, c: 0, t: +b.dataset.t }); }
       else if (at >= 0 && b.dataset.goalDel) goals.splice(at, 1);
@@ -394,7 +397,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       if (!n || !(t >= 1) || !(c >= 0)) return;
       const was = i === 'new' ? null : goals[+i];
       loadGoals();
-      const at = was ? goals.findIndex((g) => g.n === was.n && g.t === was.t) : -1;
+      const at = whereIs(was, +i);
       if (at >= 0) goals[at] = { n, c, t }; else goals.push({ n, c, t });
       editing = null; saveGoals(); render(at >= 0 ? `[data-goal-edit="${at}"]` : '[data-goal-new]');
       return;
