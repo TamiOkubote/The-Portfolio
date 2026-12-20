@@ -342,6 +342,56 @@ img.strip { display: block; width: 100%; max-width: 420px; height: auto; border-
 #hands-hud .hh-holo { position: absolute; right: 6px; bottom: 6px; background: rgba(4,12,18,.75); }
 #hands-hud .hh-holo[aria-pressed="true"] { color: #06121a; background: #5fe3ff; }
 
+/* Hand keyboard: leave the aiming ring above the keys and the camera beside them. */
+#hand-keyboard {
+  --gap: clamp(3px, .65vw, 8px);
+  --edge: max(10px, env(safe-area-inset-bottom));
+  --key: clamp(34px, 7.2dvh, 64px);
+  position: fixed; z-index: 91; inset: auto 12px var(--edge) 320px; margin-inline: auto;
+  max-width: 860px; padding: calc(1.5 * var(--gap)); border-radius: 20px;
+  background: linear-gradient(140deg, #102735f7, #09111efa 75%); color: #e2f8ff;
+  border: 1px solid #5fe3ff66; box-shadow: 0 16px 52px #0009, inset 0 1px #c5edff1a;
+  backdrop-filter: blur(18px); user-select: none; touch-action: manipulation;
+}
+#hand-keyboard.is-pad { max-width: 430px; }
+.hk-bar, .hk-rows, .hk-rows > div { display: flex; gap: var(--gap); }
+.hk-bar { align-items: center; margin-bottom: calc(1.5 * var(--gap)); }
+.hk-label { max-width: 25%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-inline: var(--gap); color: #8fe6fc; font: 600 13px var(--sans); }
+.hk-preview {
+  flex: 1; min-width: 0; position: relative; overflow: hidden; white-space: pre;
+  padding: 0 10px; border-radius: 9px; background: #030b13; box-shadow: inset 0 0 0 1px #94daf626;
+  font: 500 clamp(15px, 2vw, 21px)/calc(var(--key) * .85) var(--sans);
+}
+.hk-preview mark { color: inherit; background: #176183; border-left: 2px solid #5fe3ff; }
+.hk-preview.is-invalid { color: #ff9696; }
+.hk-rows { flex-direction: column; }
+#hand-keyboard:not(.is-pad) .hk-rows > div:nth-child(2) { margin-inline: 4.8%; }
+#hand-keyboard button {
+  flex: 1 1 0; min-width: 0; height: var(--key); padding: 0; cursor: pointer;
+  border-radius: clamp(6px, 1vw, 11px); border: 1px solid #9de6ff33;
+  color: #f1fbff; background: linear-gradient(#263e50, #1a2c40);
+  box-shadow: 0 2px 1px #0007, inset 0 1px #ffffff0d;
+  font: 500 clamp(16px, 2.2vw, 24px) var(--sans);
+}
+#hand-keyboard .hk-bar button { flex: none; width: 15%; min-width: 54px; height: calc(var(--key) * .85); }
+#hand-keyboard button[data-key="Space"] { flex-grow: 3; }
+#hand-keyboard button:is([data-key="123"], [data-key="ABC"], [data-key="All"], [data-key="Clear"], [data-key="Hide"], [data-key="Space"], .hk-advance) { font-size: clamp(12px, 1.6vw, 17px); }
+#hand-keyboard button:is([data-key="123"], [data-key="ABC"], [data-key="⇧"], [data-key="⌫"]) { flex-grow: 1.5; color: #9eefff; background: #123046; }
+#hand-keyboard.is-pad button[data-key="⌫"] { flex-grow: 1; }
+#hand-keyboard button.hk-advance { flex-grow: 1.7; }
+#hand-keyboard button.hk-advance, #hand-keyboard button[aria-pressed="true"] { background: #5fe3ff; color: #052339; font-weight: 650; }
+#hand-keyboard button:is(:hover, .hand-hover, :active) { background: #b4f3ff; color: #04121d; outline: 2px solid #5fe3ff; outline-offset: 1px; box-shadow: 0 0 16px #3adfff66; }
+body:has(#hand-keyboard) #hands-caption { top: 8px; bottom: auto; }
+.cal-import:has(#hand-keyboard) { z-index: 91; }
+@media (max-width: 1020px) {
+  #hand-keyboard { left: 4px; right: 4px; border-radius: 14px; }
+  body:has(#hand-keyboard) #hands-hud { visibility: hidden; }
+}
+@media (max-height: 385px) {
+  #hand-keyboard { --key: 14dvh; --gap: 3px; --edge: 4px; }
+  body:has(#hand-keyboard) #hands-caption { font-size: 12px; padding: 4px; }
+}
+
 /* ---------- opening: over the dark intro, the name in type characters, cards scattered over it */
 #opener { position: fixed; inset: 0; z-index: 60; overflow: hidden; color: var(--ink); background: var(--bg); }
 body:not([data-page="intro"]) #opener { display: none; }

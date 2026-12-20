@@ -4,7 +4,7 @@ import { CLIPS } from './tutorial-data.js';
 
 // name, how to do it, what happens, animation
 export const LEGEND = [
-  ['Pinch and hold', 'Touch thumb and index finger together and keep them there.', 'A circle loads around the ring. When it closes, it clicks what the ring is on. Let go early to cancel.', 'hold'],
+  ['Pinch and hold', 'Touch thumb and index finger together and keep them there.', 'When the circle fills, the ring clicks. Let go early to cancel. In a text box, pinch and hold each key to type, releasing between keys.', 'hold'],
   ['Push out', 'Hold both open palms near your chest, then push them towards the camera.', 'The web zooms out. If a light is open, it closes and the whole web comes back.', 'push'],
   ['Grab in', 'Hold an open hand out, then curl it closed and pull it back, like "come here".', 'The web zooms in on the light nearest the ring.', 'grab'],
   ['Point up', 'Point your index finger up, other fingers curled. Hold it, or point again and again.', 'The page scrolls up, once for each point and again while you hold it.', 'point'],

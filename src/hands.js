@@ -5,6 +5,7 @@ import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
 import { readPose, createPinch, createStance, createSmoother } from './gestures.js';
 import { drawHand } from './holo.js';
+import { createKeyboard } from './keyboard.js';
 import { LEGEND, openTutorial } from './tutorial.js';
 
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -149,6 +150,7 @@ export async function createHands({ web, onStop, debug = false }) {
   addEventListener('resize', resize); resize();
 
   let stream = null, landmarker = null, alive = true, raf = 0;
+  const keyboard = createKeyboard();
   let vw = 640, vh = 480;
   function cleanup() {
     if (!alive) return;
@@ -158,6 +160,7 @@ export async function createHands({ web, onStop, debug = false }) {
     frames.forEach((f) => { f.removeEventListener('load', watchFrame); try { f.contentWindow.removeEventListener('keydown', onKey, true); } catch { /* cross-origin */ } });
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (landmarker) landmarker.close();
+    keyboard.destroy();
     setHover(null);
     overlay.remove(); hud.remove();
     if (debug) delete window.__hands;
@@ -175,6 +178,7 @@ export async function createHands({ web, onStop, debug = false }) {
 
   function tap(x, y) {
     const el = clickableAt(x, y);
+    if (!keyboard.panel.contains(el) && el !== document.activeElement) keyboard.dismiss();
     if (el) {
       const label = 'Click: ' + (el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) || el.getAttribute('aria-label') || el.tagName.toLowerCase());
       el.click();
@@ -231,8 +235,9 @@ export async function createHands({ web, onStop, debug = false }) {
   // Letting go, wandering off or starting a drag before then cancels it.
   function startPinch(h, now) {
     glide.v = 0;
-    h.pinch = { held: 0, at: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null, fired: false, off: false };
+    h.pinch = { held: 0, at: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null, fired: false, off: false, key: keyAt(h) };
   }
+  const keyAt = (h) => keyboard.panel.isConnected ? clickableAt(h.x, h.y)?.closest('#hand-keyboard button') ?? null : null;
   const loading = (h, now) => { const p = h.pinch; return !p || p.fired || p.off ? 0 : Math.min(p.held / HOLD, 1); };
 
   // One tracking result: { landmarks, worldLandmarks, handedness } as MediaPipe returns it.
@@ -284,6 +289,8 @@ export async function createHands({ web, onStop, debug = false }) {
           if (c && c.node.ownerDocument === p.anchor.node.ownerDocument) c.node.ownerDocument.getSelection().setBaseAndExtent(p.anchor.node, p.anchor.offset, c.node, c.offset);
         }
         p.lx = h.x; p.ly = h.y;
+        // A neighbouring key can be much closer than the usual drift allowance.
+        if (!p.off && !p.fired && p.key !== keyAt(h)) p.off = true;
         if (p.mode === 'orbit' || p.mode === 'select' || Math.hypot(h.x - p.x0, h.y - p.y0) > TAP_DRIFT) p.off = true;
         if (loading(h, now) === 1) { p.fired = true; h.flash = now; caption('Pinch and hold', tap(h.x, h.y)); }
       }
@@ -353,8 +360,13 @@ export async function createHands({ web, onStop, debug = false }) {
       ctx.restore();
     }
     // the hands pass in front of the panel, thinned there so its text can still be read through them
-    const box = hud.getBoundingClientRect();
-    ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(box.left, box.top, box.width, box.height); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,.5)';
+    for (const panel of [hud, keyboard.panel]) {
+      if (!panel.isConnected) continue;
+      const box = panel.getBoundingClientRect();
+      ctx.fillRect(box.left, box.top, box.width, box.height);
+    }
+    ctx.restore();
     for (const h of live) {
       if (h.stance === 'down' || h.stance === 'closed') continue;
       // the ring marks the spot a pinch acts on; while a pinch is held a circle loads round it, and closes on the click
