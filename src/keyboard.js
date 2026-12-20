@@ -18,6 +18,7 @@ export function createKeyboard() {
   panel.setAttribute('role', 'group');
   panel.setAttribute('aria-label', 'Hand keyboard');
   panel.innerHTML = `<div class="hk-bar">
+      <span class="os-bar" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="hk-label"></span>
       <div class="hk-preview" aria-hidden="true"><span></span><mark></mark><span></span></div>
       <button type="button" tabindex="-1" data-key="Hide">Hide</button>
