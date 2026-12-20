@@ -23,7 +23,9 @@ Content lives in `src/data.js` (intro statements, web nodes and threads) and `pu
 | Swipe down | Fingers pointing up, then flicked down | The page scrolls down |
 | Pinch, hold and drag | | Over text: select it. Over the web: turn it |
 
-Each gesture shows a subtitle at the bottom of the screen naming it and what it did.
+Each gesture shows a subtitle naming it and what it did.
+
+With hand control on, focus a text field to open the on-screen keyboard. Pinch and hold a key until the ring fills, then release before the next key. Use Shift for a capital, 123 for symbols, the arrows to move the cursor, and Next to move between fields. Goal counts and planner dates use a number pad: the first digit replaces the current value, and dates are entered as YYYYMMDD. Hide or Escape dismisses the keyboard without switching off the camera.
 
 `?handsdebug` starts it without a camera and exposes `window.__hands.feed(result)` for scripted checks.
 

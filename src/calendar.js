@@ -295,7 +295,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); }
       if (e.key !== 'Tab') return;
       // Tab stays inside the panel; the hand-control panel beside it is still there for the hands
-      const stops = [...box.querySelectorAll('button, input, select')].filter((el) => !el.disabled && el.getClientRects().length), at = stops.indexOf(document.activeElement);
+      const stops = [...box.querySelectorAll('button, input, select')].filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length), at = stops.indexOf(document.activeElement);
       const to = at < 0 ? (e.shiftKey ? stops.length - 1 : 0) : at === 0 && e.shiftKey ? stops.length - 1 : at === stops.length - 1 && !e.shiftKey ? 0 : -1;
       if (to >= 0) { e.preventDefault(); stops[to].focus({ preventScroll: true }); }
     };
