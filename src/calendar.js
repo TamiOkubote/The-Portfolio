@@ -1,10 +1,12 @@
 import { reveal } from './pages.js';
 import { STATUS, readPage, putStrip, stripUrl, dropStrip } from './planner.js';
 
-// The calendar: a folder for each month, a month grid that tracks today, a clothing-label style page for each day listing
+// The calendar, laid out as a small desktop: an overview with the goals being worked towards and the year at a glance, a folder for each month, a month grid that tracks today, a clothing-label style page for each day listing
 // what was done, and a summary label for every month that has ended. Entries are kept in this
 // browser's localStorage only.
-const KEY = 'tami-calendar-v1';
+const KEY = 'tami-calendar-v1', GOALS = 'tami-goals-v1';
+// goals offered when none have been chosen: name and target
+const IDEAS = [['Neetcode problems', 250], ['Hackathons won', 1], ['Hackathons completed', 6]];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // kinds of activity: code, name and a care-label style symbol (24 x 24, stroked)
@@ -63,16 +65,49 @@ const show = (e) => e.t ? esc(e.t) : `<img class="strip" data-strip="${e.i}" alt
 const mark = (e) => e.s === undefined ? '' : `<i class="st" data-s="${e.s}" title="${STATUS[e.s]}"></i>`;
 const tally = (list) => [2, 1, 0].map((v) => [STATUS[v], list.filter((e) => e.s === v).length]).filter((r) => r[1]).map(([n, c]) => `${c} ${n.toLowerCase()}`).join(' · ');
 const HEAT = ['Nothing', '1', '2', '3', '4', '5 or more'];
+const share = (g) => Math.min(g.c / g.t, 1);
+const pct = (v) => `${Math.floor(v * 100 + 1e-9)}%`; // rounded down, so only a finished goal reads 100%
+const win = (title, body, cls = '') => `<section class="os-win ${cls}" aria-label="${title}"><header class="os-bar"><i></i><i></i><i></i><span>${title}</span></header><div class="os-body">${body}</div></section>`;
+// a ridge in thin lines with the sun over its summit, and a marker as far up the climb as the goals have got
+function mountain(v) {
+  const W = 640, H = 210, top = 0.66;
+  const ridge = (x, j) => {
+    const peak = (c, w, h) => h * Math.exp(-(((x - c) / w) ** 2));
+    return (peak(top, 0.13, 1) + peak(0.36, 0.12, 0.5) + peak(0.9, 0.09, 0.42) + peak(0.14, 0.1, 0.24) + 0.035 * Math.sin(x * 47 + j * 1.7) + 0.02 * Math.sin(x * 113 + j)) * (1 - j * 0.045);
+  };
+  const Y = (x, j = 0) => H - 14 - ridge(x, j) * 132 + j * 5.5;
+  let lines = '';
+  for (let j = 0; j < 13; j++) { let d = ''; for (let i = 0; i <= 128; i++) d += `${i ? 'L' : 'M'}${(i / 128 * W).toFixed(1)} ${Y(i / 128, j).toFixed(1)}`; lines += `<path d="${d}" opacity="${(0.85 - j * 0.055).toFixed(2)}"/>`; }
+  const x = 0.05 + (top - 0.05) * v, cx = x * W, cy = Y(x), sx = top * W, sy = Y(top) - 26;
+  return `<svg class="ov-mount" viewBox="0 0 ${W} ${H}" role="img" aria-label="${pct(v)} of the way to the summit"><g fill="none" stroke="#dfe6f2" stroke-width=".8">${lines}</g>
+    <path d="M${(sx - 150).toFixed(1)} ${H - 30} A150 150 0 0 1 ${(sx + 150).toFixed(1)} ${H - 30}" fill="none" stroke="#e9f26b" stroke-width=".8" stroke-dasharray="2 5" opacity=".7"/>
+    <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="22" fill="#e9f26b" opacity=".16"/><circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="8" fill="#e9f26b"/>
+    <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="#e9f26b" stroke="#0b0d12" stroke-width="1.5"/><text x="${(cx - 9).toFixed(1)}" y="${(cy - 10).toFixed(1)}" text-anchor="end" fill="#e9f26b" font-size="13" font-weight="700">${pct(v)}</text></svg>`;
+}
 
 export function createCalendar(root, { now = () => new Date() } = {}) {
   let data = {};
   // read again before every change, so an edit made in another tab is not overwritten
   const load = () => { try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* keep what is in memory */ } };
   load();
+  let goals = [], editing = null; // editing: the goal being changed, 'new', or nothing
+  const loadGoals = () => { try { const g = JSON.parse(localStorage.getItem(GOALS)); goals = Array.isArray(g) ? g.filter((x) => x && typeof x.n === 'string' && x.t >= 1 && x.c >= 0) : []; } catch { /* keep what is in memory */ } };
+  loadGoals();
+  // the goal that was on screen, found again after re-reading: at its old place if it is still there, else by its values;
+  // its count may have moved on in another tab, so name and target alone will do when nothing matches in full
+  const same = (a, b) => a.n === b.n && a.t === b.t && a.c === b.c;
+  const named = (a, b) => a.n === b.n && a.t === b.t;
+  const whereIs = (was, i) => {
+    if (!was) return -1;
+    if (goals[i] && named(goals[i], was)) return i;
+    const full = goals.findIndex((g) => same(g, was));
+    return full >= 0 ? full : goals.findIndex((g) => named(g, was));
+  };
+  const saveGoals = () => { try { localStorage.setItem(GOALS, JSON.stringify(goals)); } catch { note = 'This browser would not save that change.'; loadGoals(); } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
   let today = now(), note = '';
   let view = { y: today.getFullYear(), m: today.getMonth() }, open = null; // open: { day } or { summary: true }
-  let stage = 'folders'; // the year's folders, or one 'month'
+  let stage = 'home'; // the overview, the year's 'folders', or one 'month'
   const todayIso = () => iso(today.getFullYear(), today.getMonth(), today.getDate());
   const ended = (y, m) => y < today.getFullYear() || (y === today.getFullYear() && m < today.getMonth());
   const monthEntries = (y, m) => {
@@ -80,6 +115,44 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     for (let d = 1; d <= n; d++) { const list = data[iso(y, m, d)]; if (list && list.length) out.push([d, list]); }
     return out;
   };
+
+  function goalForm(g, i) {
+    return `<form class="goal-form" data-i="${i}"><input name="n" type="text" maxlength="60" required placeholder="Goal, e.g. Neetcode problems" aria-label="Goal" value="${g ? esc(g.n) : ''}" list="goal-ideas" autocomplete="off" /><label>Done <input name="c" type="number" min="0" max="999999" step="1" required value="${g ? g.c : 0}" /></label><label>Target <input name="t" type="number" min="1" max="999999" step="1" required value="${g ? g.t : ''}" /></label><button type="submit">${g ? 'Save' : 'Add goal'}</button><button type="button" data-goal-cancel>Cancel</button></form>`;
+  }
+  function goalsWin() {
+    const all = goals.length ? goals.reduce((a, g) => a + share(g), 0) / goals.length : 0, met = goals.filter((g) => g.c >= g.t).length;
+    const rows = goals.map((g, i) => editing === i ? `<li>${goalForm(g, i)}</li>` : `<li class="goal${g.c >= g.t ? ' is-met' : ''}">
+      <p class="goal-name">${esc(g.n)}</p><p class="goal-count"><b>${g.c}</b>/${g.t}</p><p class="goal-pct">${pct(share(g))}</p>
+      <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${g.t}" aria-valuenow="${Math.min(g.c, g.t)}" aria-label="${esc(g.n)}"><i style="width:${(share(g) * 100).toFixed(1)}%"></i></div>
+      <p class="goal-state">${g.c >= g.t ? 'Completed' : g.c ? 'On the way' : 'Not started'}</p>
+      <div class="goal-act"><button type="button" data-goal-step="-1" data-i="${i}" aria-label="One fewer: ${esc(g.n)}" ${g.c ? '' : 'disabled'}>−</button><button type="button" data-goal-step="1" data-i="${i}" aria-label="One more: ${esc(g.n)}">+</button><button type="button" data-goal-edit="${i}" aria-label="Edit: ${esc(g.n)}">Edit</button><button type="button" data-goal-del="${i}" aria-label="Remove: ${esc(g.n)}">×</button></div></li>`).join('');
+    const ideas = IDEAS.filter(([n]) => !goals.some((g) => g.n.toLowerCase() === n.toLowerCase()));
+    return win('Goals', `<div class="goal-head"><p class="goal-total"><b>${pct(all)}</b><span>${goals.length ? `${met} of ${goals.length} ${goals.length === 1 ? 'goal' : 'goals'} completed` : 'No goals chosen yet'}</span></p><div class="goal-bar is-all"><i style="width:${(all * 100).toFixed(1)}%"></i></div></div>
+      ${rows ? `<ul class="goal-list">${rows}</ul>` : '<p class="goal-none">Choose what you are working towards. Each goal has a count and a target, and shows how far along it is.</p>'}
+      ${editing === 'new' ? goalForm(null, 'new') : `<div class="goal-new"><button type="button" data-goal-new>+ Add a goal</button>${ideas.map(([n, t]) => `<button type="button" class="goal-idea" data-goal-idea="${esc(n)}" data-t="${t}">${esc(n)} · 0/${t}</button>`).join('')}</div>`}
+      <datalist id="goal-ideas">${IDEAS.map(([n]) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+      ${note ? `<p class="goal-none" role="alert">${note}</p>` : ''}`, 'os-goals');
+  }
+  function overview() {
+    const { y } = view, all = goals.length ? goals.reduce((a, g) => a + share(g), 0) / goals.length : 0;
+    // one block a month, each laid out as a calendar: weekdays across, Monday first
+    let logged = 0, active = 0, rows = '';
+    MONTHS.forEach((name, m) => {
+      const n = new Date(y, m + 1, 0).getDate(), first = (new Date(y, m, 1).getDay() + 6) % 7;
+      let cells = '<span></span>'.repeat(first), count = 0;
+      for (let d = 1; d <= n; d++) {
+        const id = iso(y, m, d), list = data[id] || [], ahead = id > todayIso();
+        if (list.length) { count += list.length; active++; }
+        cells += `<button type="button" class="yr-d${id === todayIso() ? ' is-today' : ''}" data-day="${id}" data-heat="${ahead && !list.length ? 'ahead' : heat(list)}" title="${d} ${name}: ${list.length ? `${list.length} logged` : ahead ? 'not yet' : 'nothing'}" aria-label="${d} ${name} ${y}, ${list.length} ${list.length === 1 ? 'entry' : 'entries'}"></button>`;
+      }
+      logged += count;
+      rows += `<section class="yr-mo${y === today.getFullYear() && m === today.getMonth() ? ' is-now' : ''}"><button type="button" class="yr-m" data-folder="${m}" aria-label="Open ${name} ${y}">${name}<span>${count || ''}</span></button><div class="yr-days">${cells}</div></section>`;
+    });
+    return goalsWin() + win(`${y} · Year at a glance`, `<div class="ov-hero"><div><h3 class="ov-year">${y}<i>.</i></h3><p>${logged} ${logged === 1 ? 'thing' : 'things'} logged on ${active} ${active === 1 ? 'day' : 'days'}</p>
+        <div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav" data-go="0">Today</button><button type="button" class="cal-nav" data-folders>Months</button></div></div>${mountain(all)}</div>
+      <div class="yr">${rows}</div>
+      <p class="cal-key" aria-hidden="true">Less${HEAT.map((t, i) => `<i data-heat="${i}" title="${t}"></i>`).join('')}More</p>`, 'os-year');
+  }
 
   function folders() {
     const { y } = view;
@@ -161,7 +234,14 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   function render(focus) {
     const kind = root.querySelector('.lb-add select')?.value; // the chosen kind outlives a redraw
     root.dataset.stage = stage;
-    root.innerHTML = stage === 'folders' ? folders() : grid() + `<div class="cal-side">${open ? (open.summary ? summaryLabel() : dayLabel(open.day)) : '<p class="cal-hint">Pick a day to see its label and add what you did.</p>'}</div>`;
+    const side = stage !== 'month' ? '' : open ? (open.summary ? summaryLabel() : dayLabel(open.day)) : '<p class="cal-hint">Pick a day to see its label and add what you did.</p>';
+    const [, om, od] = open && open.day ? open.day.split('-').map(Number) : [];
+    const desk = stage === 'home' ? overview() : stage === 'folders' ? win(`Months · ${view.y}`, folders(), 'os-files')
+      : win(`${MONTHS[view.m]} ${view.y}`, grid(), 'os-month') + win(open && open.day ? `Day · ${od} ${MONTHS[om - 1]}` : open ? 'Summary' : 'Day', `<div class="cal-side">${side}</div>`, 'os-day');
+    const app = (attr, name, on, path) => `<button type="button" ${attr} class="${on ? 'is-on' : ''}" title="${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><span>${name}</span></button>`;
+    root.innerHTML = `<div class="os"><div class="os-menu"><b>Tami OS</b><span>Calendar</span><span class="os-date">${DAYS[(today.getDay() + 6) % 7]} ${today.getDate()} ${MONTHS[today.getMonth()].slice(0, 3)} ${today.getFullYear()}</span></div>
+      <div class="os-desk" data-stage="${stage}">${desk}</div>
+      <nav class="os-dock" aria-label="Calendar views">${app('data-home', 'Overview', stage === 'home', '<path d="M3 20l6-10 4 6 3-4 5 8z"/><circle cx="17" cy="6" r="2"/>')}${app('data-folders', 'Months', stage === 'folders', '<path d="M3 6h6l2 3h10v10H3z"/>')}${app('data-go="0"', 'Today', stage === 'month', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>')}${app('data-import', 'Import', false, '<path d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"/>')}</nav></div>`;
     note = '';
     const sel = root.querySelector('.lb-add select'); if (sel && kind) sel.value = kind;
     if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
@@ -280,12 +360,33 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       view = { y: d.getFullYear(), m: d.getMonth() }; open = g ? null : { day: todayIso() }; stage = 'month';
       render(`[data-go="${g}"]`);
       reveal(root.querySelectorAll(was === 'month' ? '.cal-day, .cal-feed > li' : '.cal-bar, .cal-day, .cal-feed > li, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
-    } else if (b.dataset.year) { view = { y: view.y + +b.dataset.year, m: view.m }; render(`[data-year="${b.dataset.year}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
+    } else if ('home' in b.dataset) { stage = 'home'; open = null; editing = null; loadGoals(); render('[data-home]'); reveal(root.querySelectorAll('.os-win'), { y: 14, duration: 0.4, stagger: 0.06 }); }
+    else if ('goalNew' in b.dataset) { editing = 'new'; render('.goal-form input'); }
+    else if ('goalCancel' in b.dataset) { const at = editing; editing = null; render(at === 'new' ? '[data-goal-new]' : `[data-goal-edit="${at}"]`); }
+    else if (b.dataset.goalEdit) { editing = +b.dataset.goalEdit; render('.goal-form input'); }
+    else if (b.dataset.goalIdea || b.dataset.goalStep || b.dataset.goalDel) {
+      // found again by name after re-reading, so a change made in another tab is not overwritten
+      const i = +(b.dataset.i ?? b.dataset.goalDel), was = goals[i];
+      loadGoals();
+      const at = whereIs(was, i);
+      let focus = '[data-goal-new]';
+      if (b.dataset.goalIdea) { if (!goals.some((g) => g.n === b.dataset.goalIdea)) goals.push({ n: b.dataset.goalIdea, c: 0, t: +b.dataset.t }); }
+      else if (at >= 0 && b.dataset.goalDel) goals.splice(at, 1);
+      else if (at >= 0) { goals[at].c = Math.max(0, goals[at].c + +b.dataset.goalStep); focus = `[data-goal-step="${goals[at].c ? b.dataset.goalStep : 1}"][data-i="${at}"]`; }
+      editing = null; saveGoals(); render(focus);
+    }
+    else if (b.dataset.year) { view = { y: view.y + +b.dataset.year, m: view.m }; render(`[data-year="${b.dataset.year}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
     else if (b.dataset.folder) {
       view = { y: view.y, m: +b.dataset.folder }; open = null; stage = 'month';
-      render('[data-folders]');
+      render('.cal-bar [data-folders]');
       reveal(root.querySelectorAll('.cal-bar, .cal-day, .cal-feed > li, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
     } else if ('folders' in b.dataset) { stage = 'folders'; open = null; render(`[data-folder="${view.m}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
+    else if (b.dataset.day && stage !== 'month') {
+      const [y, m] = b.dataset.day.split('-').map(Number);
+      view = { y, m: m - 1 }; open = { day: b.dataset.day }; stage = 'month';
+      render(`[data-day="${b.dataset.day}"]`);
+      reveal(root.querySelectorAll('.os-win'), { y: 14, duration: 0.4, stagger: 0.06 });
+    }
     else if (b.dataset.day) { open = { day: b.dataset.day }; render(`${b.closest('.cal-feed') ? '.cal-feed ' : ''}[data-day="${b.dataset.day}"]`); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
     else if ('import' in b.dataset) openImport(open && open.day ? open.day : todayIso(), b);
     else if ('summary' in b.dataset) { open = { summary: true }; render('[data-summary]'); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
@@ -300,6 +401,16 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   });
   root.addEventListener('submit', (e) => {
     e.preventDefault();
+    if (e.target.classList.contains('goal-form')) {
+      const f = new FormData(e.target), n = String(f.get('n')).trim(), c = Math.floor(+f.get('c')), t = Math.floor(+f.get('t')), i = e.target.dataset.i;
+      if (!n || !(t >= 1) || !(c >= 0)) return;
+      const was = i === 'new' ? null : goals[+i];
+      loadGoals();
+      const at = whereIs(was, +i);
+      if (at >= 0) goals[at] = { n, c: c === was.c ? goals[at].c : c, t }; else goals.push({ n, c, t }); // a count left alone keeps what another tab made it
+      editing = null; saveGoals(); render(at >= 0 ? `[data-goal-edit="${at}"]` : '[data-goal-new]');
+      return;
+    }
     if (!open || !open.day) return;
     const f = new FormData(e.target), t = String(f.get('t')).trim(), k = +f.get('k');
     if (!t) return;
@@ -312,6 +423,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   const roll = () => { const d = now(); if (d.toDateString() !== today.toDateString()) { today = d; render(); } };
   setInterval(roll, 30000);
   document.addEventListener('visibilitychange', roll);
+  addEventListener('storage', (e) => { if (e.key === GOALS && editing === null) { loadGoals(); render(); } });
   addEventListener('storage', (e) => { if (e.key === KEY && !root.querySelector('.lb-add input')?.value) { load(); render(); } });
 
   render();
