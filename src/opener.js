@@ -95,9 +95,17 @@ export function createOpener(root) {
   });
   root.querySelector('.op-replay').addEventListener('click', play);
   root.querySelector('.op-down').addEventListener('click', (e) => { e.preventDefault(); scrollTo({ top: root.offsetHeight, behavior: 'smooth' }); });
-  let wide = 0;
-  addEventListener('resize', () => { if (root.hidden || root.clientWidth === wide) return; wide = root.clientWidth; layout(); if (!played) play(); else if (!tl) settle(); });
-  layout(); wide = root.clientWidth;
-  setInterval(shimmer, 140);
+  let size = '';
+  const sized = () => `${root.clientWidth}x${root.clientHeight}`;
+  // a new size moves every card's place, so a sequence still playing is cut short and the cards are set down afresh
+  addEventListener('resize', () => {
+    if (root.hidden || sized() === size) return;
+    size = sized(); layout();
+    if (!played) return play();
+    if (tl) { tl.kill(); tl = null; }
+    settle();
+  });
+  layout(); size = sized();
+  if (!still) setInterval(shimmer, 140);
   play();
 }
