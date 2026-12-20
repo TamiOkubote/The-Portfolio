@@ -231,9 +231,9 @@ export async function createHands({ web, onStop, debug = false }) {
   // Letting go, wandering off or starting a drag before then cancels it.
   function startPinch(h, now) {
     glide.v = 0;
-    h.pinch = { t0: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null, fired: false, off: false };
+    h.pinch = { held: 0, at: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null, fired: false, off: false };
   }
-  const loading = (h, now) => { const p = h.pinch; return !p || p.fired || p.off ? 0 : Math.min((now - p.t0) / HOLD, 1); };
+  const loading = (h, now) => { const p = h.pinch; return !p || p.fired || p.off ? 0 : Math.min(p.held / HOLD, 1); };
 
   // One tracking result: { landmarks, worldLandmarks, handedness } as MediaPipe returns it.
   function process(res, now) {
@@ -271,6 +271,7 @@ export async function createHands({ web, onStop, debug = false }) {
       if (h.gesture === 'pinch' && !p) startPinch(h, now);
       else if (h.gesture !== 'pinch' && p) h.pinch = null;
       else if (p) {
+        p.held += Math.min(now - p.at, 100); p.at = now; // a stalled camera does not count as time held
         if (!p.moved && Math.hypot(h.x - p.x0, h.y - p.y0) > DRAG_START) {
           p.moved = true;
           if (clickableAt(p.x0, p.y0)) p.mode = 'none';
