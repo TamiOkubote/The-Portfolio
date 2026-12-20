@@ -66,7 +66,7 @@ const mark = (e) => e.s === undefined ? '' : `<i class="st" data-s="${e.s}" titl
 const tally = (list) => [2, 1, 0].map((v) => [STATUS[v], list.filter((e) => e.s === v).length]).filter((r) => r[1]).map(([n, c]) => `${c} ${n.toLowerCase()}`).join(' · ');
 const HEAT = ['Nothing', '1', '2', '3', '4', '5 or more'];
 const share = (g) => Math.min(g.c / g.t, 1);
-const pct = (v) => `${Math.floor(v * 100)}%`; // rounded down, so only a finished goal reads 100%
+const pct = (v) => `${Math.floor(v * 100 + 1e-9)}%`; // rounded down, so only a finished goal reads 100%
 const win = (title, body, cls = '') => `<section class="os-win ${cls}" aria-label="${title}"><header class="os-bar"><i></i><i></i><i></i><span>${title}</span></header><div class="os-body">${body}</div></section>`;
 // a ridge in thin lines with the sun over its summit, and a marker as far up the climb as the goals have got
 function mountain(v) {
@@ -93,9 +93,16 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   let goals = [], editing = null; // editing: the goal being changed, 'new', or nothing
   const loadGoals = () => { try { const g = JSON.parse(localStorage.getItem(GOALS)); goals = Array.isArray(g) ? g.filter((x) => x && typeof x.n === 'string' && x.t >= 1 && x.c >= 0) : []; } catch { /* keep what is in memory */ } };
   loadGoals();
-  // the goal that was on screen, found again after re-reading: at its old place if it is still there, else by its values
+  // the goal that was on screen, found again after re-reading: at its old place if it is still there, else by its values;
+  // its count may have moved on in another tab, so name and target alone will do when nothing matches in full
   const same = (a, b) => a.n === b.n && a.t === b.t && a.c === b.c;
-  const whereIs = (was, i) => !was ? -1 : goals[i] && same(goals[i], was) ? i : goals.findIndex((g) => same(g, was));
+  const named = (a, b) => a.n === b.n && a.t === b.t;
+  const whereIs = (was, i) => {
+    if (!was) return -1;
+    if (goals[i] && same(goals[i], was)) return i;
+    const full = goals.findIndex((g) => same(g, was));
+    return full >= 0 ? full : goals[i] && named(goals[i], was) ? i : goals.findIndex((g) => named(g, was));
+  };
   const saveGoals = () => { try { localStorage.setItem(GOALS, JSON.stringify(goals)); } catch { note = 'This browser would not save that change.'; loadGoals(); } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
   let today = now(), note = '';
@@ -398,7 +405,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const was = i === 'new' ? null : goals[+i];
       loadGoals();
       const at = whereIs(was, +i);
-      if (at >= 0) goals[at] = { n, c, t }; else goals.push({ n, c, t });
+      if (at >= 0) goals[at] = { n, c: c === was.c ? goals[at].c : c, t }; else goals.push({ n, c, t }); // a count left alone keeps what another tab made it
       editing = null; saveGoals(); render(at >= 0 ? `[data-goal-edit="${at}"]` : '[data-goal-new]');
       return;
     }
