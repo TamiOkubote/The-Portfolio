@@ -8,6 +8,7 @@ import { PROFILE } from './data.js';
 import { createCalendar } from './calendar.js';
 import { createTutorial } from './tutorial.js';
 import { createPages } from './pages.js';
+import { createOpener } from './opener.js';
 
 const $ = (s) => document.querySelector(s);
 let playing = null;
@@ -15,7 +16,11 @@ let playing = null;
 createCalendar($('#cal'));
 createTutorial($('#tutorial'));
 const nav = $('#nav');
-const solid = () => { const sec = $('#intro'); nav.classList.toggle('is-solid', sec.hidden || scrollY > sec.offsetTop + sec.offsetHeight - innerHeight - 4); };
+const solid = () => {
+  const sec = $('#intro');
+  nav.classList.toggle('is-solid', sec.hidden || scrollY > sec.offsetTop + sec.offsetHeight - innerHeight - 4);
+  nav.classList.toggle('on-light', !sec.hidden && scrollY < sec.offsetTop - 40); // over the pale opening screen
+};
 createPages({ onShow: () => { stopPlay(); solid(); } });
 
 let web = null;
@@ -27,6 +32,7 @@ async function boot() {
       document.fonts.load('600 20px "Inter Variable"'),
     ]);
   } catch { /* fall back to system fonts */ }
+  createOpener($('#opener'));
 
   const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
   if (!webgl) { document.documentElement.classList.add('no-webgl'); return; }
@@ -52,7 +58,7 @@ $('#intro-play').addEventListener('click', () => {
   if (playing) return stopPlay();
   const sec = $('#intro');
   const end = sec.offsetTop + sec.offsetHeight - innerHeight;
-  const start = end - scrollY < 50 ? sec.offsetTop : scrollY;
+  const start = end - scrollY < 50 ? sec.offsetTop : Math.max(scrollY, sec.offsetTop);
   const dur = 26000 * ((end - start) / (sec.offsetHeight - innerHeight)), t0 = performance.now();
   $('#intro-play').textContent = 'Pause';
   const step = (now) => {
