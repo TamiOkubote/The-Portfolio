@@ -25,7 +25,7 @@ export function createKeyboard() {
     </div><div class="hk-rows"></div>`;
   const label = panel.querySelector('.hk-label'), rows = panel.querySelector('.hk-rows');
   const preview = panel.querySelector('.hk-preview'), [left, cursor, right] = preview.children;
-  let field, mode, next, symbols, shift, replace, digits;
+  let field, mode, next, symbols, shift, replace, digits, lastDate;
 
   function update() {
     const value = field.type === 'date' ? dateText(digits) : field.value;
@@ -73,6 +73,7 @@ export function createKeyboard() {
     if (field.type === 'date') {
       digits = key === 'Clear' ? '' : del ? digits.slice(0, -1) : ((replace ? '' : digits) + key).slice(0, 8);
       field.value = digits.length === 8 ? dateText(digits) : '';
+      if (field.value) lastDate = field.value;
     } else if (field.type === 'number') {
       field.value = key === 'Clear' ? '' : del ? field.value.slice(0, -1) : (replace ? '' : field.value) + key;
     } else {
@@ -99,12 +100,22 @@ export function createKeyboard() {
     if (shift && !symbols && !del) { shift = false; render(); } else update();
   }
 
+  // Only explicit dismissal cancels an unfinished date. Blurring to press
+  // Add must still fail required-field validation, not submit the old date.
+  function hide() {
+    if (field.type === 'date' && !field.value && lastDate) {
+      field.value = lastDate;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    field.blur();
+  }
+
   // A pointer press must not move focus (or the insertion point) onto a key.
   panel.addEventListener('pointerdown', (e) => e.preventDefault());
   panel.addEventListener('click', (e) => {
     const key = e.target.dataset.key;
     if (!key || !field || document.activeElement !== field) return;
-    if (key === 'Hide' || key === 'Done') field.blur();
+    if (key === 'Hide' || key === 'Done') hide();
     else if (key === 'Next') {
       if (field.reportValidity()) next.focus();
     } else if (key === 'Enter') {
@@ -136,7 +147,8 @@ export function createKeyboard() {
     field.inputMode = 'none';
     shift = symbols = false;
     replace = field.type === 'date' || field.type === 'number';
-    digits = field.type === 'date' ? field.value.replaceAll('-', '') : '';
+    lastDate = field.type === 'date' ? field.value : '';
+    digits = lastDate.replaceAll('-', '');
     label.textContent = field.getAttribute('aria-label') || field.labels?.[0]?.textContent.trim() || field.placeholder || 'Typing';
     const fields = [...(field.form?.elements || [])].filter((f) => editable(f) && f.getClientRects().length);
     next = fields[fields.indexOf(field) + 1];
@@ -153,11 +165,14 @@ export function createKeyboard() {
   document.addEventListener('input', (e) => {
     if (e.target !== field || !e.isTrusted) return;
     replace = false;
-    if (field.type === 'date') digits = field.value.replaceAll('-', '');
+    if (field.type === 'date') {
+      digits = field.value.replaceAll('-', '');
+      if (field.value) lastDate = field.value;
+    }
     update();
   }, options);
   window.addEventListener('keydown', (e) => {
-    if (field && e.key === 'Escape') { e.stopImmediatePropagation(); field.blur(); }
+    if (field && e.key === 'Escape') { e.stopImmediatePropagation(); hide(); }
   }, options);
   open(document.activeElement);
   return {
