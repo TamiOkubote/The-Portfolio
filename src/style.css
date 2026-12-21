@@ -163,8 +163,21 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
 @media (max-width: 820px) {
   #hands-toggle { position: fixed; right: 12px; top: 56px; margin: 0; background: rgba(6,7,12,.8); }
   #hands-hud { width: 200px; left: 8px; top: 56px; bottom: auto; }
-  #hands-hud dd em { display: none; }
   #hands-hud .hh-cam { display: none; }
+}
+@media (max-width: 820px), (max-height: 1040px) {
+  #hands-hud dd em { display: none; }
+}
+@media (max-height: 855px) {
+  #hands-hud .hh-legend { font-size: 11px; line-height: 1.25; }
+  #hands-hud dt, #hands-hud dd { display: inline; }
+  #hands-hud dt::after { content: ' · '; }
+}
+@media (max-height: 695px) {
+  #hands-hud .hh-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  #hands-hud .hh-legend div + div { margin-top: 0; }
+  #hands-hud dt::after { content: none; }
+  #hands-hud dd { display: none; }
 }
 
 /* gesture tutorial */

@@ -24,7 +24,7 @@ function blueMaterial() {
   });
 }
 
-export function createIntro({ canvas, section, els }) {
+export function createIntro({ canvas, section, els, opening }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setClearColor('#06070c');
@@ -58,7 +58,10 @@ export function createIntro({ canvas, section, els }) {
     for (let k = 0; k < count; k++) {
       const holder = new THREE.Group();
       holder.rotation.z = (k / count) * Math.PI * 2;
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 1.6), new THREE.MeshBasicMaterial({ map: tex(ti++) }));
+      const panel = i === 0 && opening?.panels[k];
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 1.6), new THREE.MeshBasicMaterial({ map: panel?.texture ?? tex(ti) }));
+      ti++;
+      holder.userData = { panel, angle: holder.rotation.z, r, w };
       mesh.material.color.setScalar(0.8);
       mesh.position.y = -r;
       mesh.rotation.x = -Math.PI / 2 + TILT;
@@ -75,6 +78,31 @@ export function createIntro({ canvas, section, els }) {
   orb.position.z = END_Z;
   orb.material.fog = false;
   tunnel.add(orb);
+
+  // Project the scattered cards onto the front plane. Each successive ring
+  // winds into place a little later, leaving the scroll scene at its normal pose.
+  function assemble(progress) {
+    const units = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight;
+    rings.forEach((ring, i) => {
+      const t = ease(span(progress, i * 0.035, 0.58 + i * 0.035));
+      ring.rotation.z = i * 0.7 - (i ? (1 - t) * (Math.PI * 1.5 + i * 0.12) : 0);
+      ring.children.forEach((holder) => {
+        const { panel, angle, r, w } = holder.userData;
+        const mesh = holder.children[0];
+        if (panel) {
+          holder.rotation.z = lerp(panel.angle, angle + 2 * Math.PI, t);
+          mesh.rotation.z = -(panel.angle > Math.PI ? panel.angle - 2 * Math.PI : panel.angle) * (1 - t);
+          mesh.position.y = -lerp(panel.radius * units, r, t);
+          mesh.scale.setScalar(lerp(panel.width * units / w, 1, t));
+        } else {
+          mesh.position.y = -r * lerp(0.42, 1, t);
+          mesh.scale.setScalar(t);
+        }
+        mesh.rotation.x = (-Math.PI / 2 + TILT) * t;
+      });
+    });
+    orb.scale.setScalar(ease(span(progress, 0.25, 0.8)));
+  }
 
   // ---------------------------------------------------------- room
   const room = new THREE.Group();
@@ -170,7 +198,9 @@ export function createIntro({ canvas, section, els }) {
     const prev = sp;
     sp += (target - sp) * (reduce ? 1 : 1 - Math.exp(-dt * 6));
     const vel = (sp - prev) / Math.max(dt, 1e-3);
-    smx += (mx - smx) * 0.05; smy += (my - smy) * 0.05;
+    const progress = opening?.progress ?? 1;
+    const reveal = ease(span(progress, 0.46, 0.94));
+    smx += (mx * reveal - smx) * 0.05; smy += (my * reveal - smy) * 0.05;
 
     const inRoom = sp >= T_BLUE;
     tunnel.visible = !inRoom; room.visible = inRoom;
@@ -181,7 +211,12 @@ export function createIntro({ canvas, section, els }) {
       const z = lerp(46, END_Z + 4.2, tp);
       camera.position.set(smx * 1.2 * (1 - tp), -smy * 0.8 * (1 - tp), z);
       camera.rotation.set(smy * 0.04, -smx * 0.05, tp * 0.9);
-      for (const r of rings) r.rotation.z += r.userData.speed * dt * (reduce ? 0 : 1) + vel * dt * r.userData.speed * 60;
+      if (opening) {
+        assemble(progress);
+        if (progress === 1) opening = null;
+      } else {
+        for (const r of rings) r.rotation.z += r.userData.speed * dt * (reduce ? 0 : 1) + vel * dt * r.userData.speed * 60;
+      }
     } else {
       const rp = span(sp, T_BLUE, 1);
       const rise = ease(span(sp, T_BLUE, T_ROOM + 0.03));
@@ -202,9 +237,9 @@ export function createIntro({ canvas, section, els }) {
     }
 
     // overlays
-    els.title.style.opacity = 1 - span(sp, 0.015, 0.07);
+    els.title.style.opacity = reveal * (1 - span(sp, 0.015, 0.07));
     els.title.style.transform = `translateY(${-span(sp, 0, 0.07) * 40}px)`;
-    els.hint.style.opacity = 1 - span(sp, 0.005, 0.03);
+    els.hint.style.opacity = reveal * (1 - span(sp, 0.005, 0.03));
     const blue = Math.min(span(sp, T_TUNNEL - 0.015, T_BLUE - 0.012), 1 - span(sp, T_BLUE, T_ROOM));
     els.blue.style.opacity = clamp(blue);
     const a0 = 0.075, a1 = T_TUNNEL - 0.02, step = (a1 - a0) / stEls.length;

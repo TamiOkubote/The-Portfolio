@@ -94,6 +94,22 @@ export const NODES = [
   }),
 
   // ---- hackathons
+  n('computeshield', 'hackathon', 'ComputeShield', {
+    role: 'AlgoSoup FDE Hackathon', date: 'December 2026', stat: '1st', statLabel: 'place at AlgoSoup FDE',
+    link: 'https://github.com/TamiOkubote/FDE-Algosoup-Hackathon-Princeps-Compute-Track',
+    points: ['Won 1st place for a GPU derivatives and financial risk management platform I co-developed in Python, NumPy, SciPy, React, TypeScript and FastAPI.',
+      'Modelled 100,000 market scenarios and 1.2 million monthly financial states using Monte Carlo simulations and Ornstein–Uhlenbeck processes. Used West Kite’s REST API to quantify infrastructure risk across 12 geospatial datasets and 8 years of outage data.',
+      'Built fixed-for-floating swaps, Asian-style options, VaR and CVaR models. Tested 21 hedge ratios against a $2.85M annual GPU budget.',
+      'Cut the simulated probability of exceeding budget by 79.24% (from 21.67% to 4.50%) and average spending in the worst 5% of outcomes by $506,655.'],
+  }),
+  n('alfrd', 'hackathon', 'Anti-Scalp Tickets', {
+    role: 'ALFRD Hackathon — Solana Track', date: 'December 2026', stat: '110%', statLabel: 'resale price cap',
+    link: 'https://github.com/TamiOkubote/ALFRD_Solana-Money-that-moves',
+    points: ['Built a decentralised ticketing and financial settlement platform for independent live music venues using Rust, TypeScript, React, Anchor and Solana Token-2022.',
+      'Developed 2 smart contracts to cap resale prices at 110% of face value, automate USDC escrow and pay artists 50% of resale markups. Transfer hooks block unauthorised peer-to-peer transfers.',
+      'Simulated 10,000 market actions using seeded pseudorandom number generation, uniform probability distributions and conditional transaction modelling.',
+      'Rejected 100% of 1,431 overpriced listings with zero pricing or payout discrepancies across 694 completed resales.'],
+  }),
   n('everesteer', 'hackathon', 'Everesteer Hackathon', {
     role: 'UCL', date: 'Nov 2026', stat: '8%', statLabel: 'average return per round',
     points: ['Built a financial prediction pipeline with LightGBM and Ridge regression models trained on 489,000+ records.',
@@ -133,12 +149,6 @@ export const NODES = [
     points: ['Models the physical interaction between wearable devices and human anatomy with computational physics, finite element analysis and deep learning.',
       'v2 trains regression and neural-network surrogates on solver data; Monte Carlo sampling and Bayesian, multi-objective optimisation find robust designs.'],
   }),
-  n('alfrd', 'project', 'ALFRD', {
-    role: 'Anti-scalping tickets on Solana', stat: '110%', statLabel: 'resale price cap',
-    link: 'https://github.com/TamiOkubote/ALFRD_Solana-Money-that-moves',
-    points: ['Token-2022 transfer hooks block unauthorised peer-to-peer ticket transfers for independent live music venues.',
-      'Escrowed resales capped at 110% of face value, with the markup split between the seller and the opening artist.'],
-  }),
 
   // ---- themes
   n('t-quant', 'theme', 'Quantitative finance'),
@@ -161,7 +171,7 @@ export const NODES = [
     ['alpaca', 'Alpaca API'], ['sklearn', 'scikit-learn'], ['lightgbm', 'LightGBM'], ['scipy', 'SciPy'],
     ['fastapi', 'FastAPI'], ['postgres', 'PostgreSQL / Supabase'], ['tailwind', 'Tailwind CSS'],
     ['power', 'Power Platform'], ['copilot', 'GitHub Copilot'], ['pychess', 'python-chess'], ['tone', 'Tone.js'],
-    ['partyrock', 'PartyRock'], ['rust', 'Rust / Anchor'],
+    ['partyrock', 'PartyRock'], ['rust', 'Rust / Anchor'], ['solana', 'Solana Token-2022'],
   ].map(([id, title]) => n('s-' + id, 'skill', title)),
 ];
 
@@ -213,6 +223,10 @@ export const THREADS = [
   ['viasat', 'microsoft', 'Both ran in early 2025, both ended in a pitch.'],
   ['alfrd', 'budget', 'Two FinTech builds: one for savers, one for gig-goers.'],
   ['alfrd', 'makocomp', 'Price caps and markups: market microstructure, on-chain.'],
+  ['computeshield', 'alfrd', 'Two simulated markets: GPU costs and ticket resales.'],
+  ['computeshield', 't-mc', '100,000 scenarios for GPU prices and infrastructure risk.'],
+  ['computeshield', 't-quant', 'Swaps and Asian-style options to hedge a GPU budget.'],
+  ['computeshield', 'mako', 'Applying options theory to the cost of compute.'],
   ['t-ml', 't-llm', 'Same field, different end of it.'],
   ['t-backtest', 't-quant', 'Research before risk.'],
   ['t-mm', 't-quant', 'Pricing both sides of the book.'],
@@ -231,7 +245,8 @@ export const USES = {
   f1: ['python', 'pandas', 'js', 'htmlcss'],
   budget: ['ts', 'react', 'postgres', 'js', 'tailwind'],
   kinetic: ['python', 'scipy', 'numpy', 'fastapi', 'js', 'htmlcss'],
-  alfrd: ['rust', 'ts', 'react'],
+  computeshield: ['python', 'numpy', 'scipy', 'react', 'ts', 'fastapi'],
+  alfrd: ['rust', 'ts', 'react', 'solana'],
 };
 
 export function buildGraph() {
