@@ -26,12 +26,19 @@ export function createProjects(root) {
         <ul>${n.points.map((p) => `<li>${p}</li>`).join('')}</ul>
         <p class="chips">${USES[id].map((s) => `<span>${title['s-' + s]}</span>`).join('')}</p>
         <p class="muted">${shows}</p>
-        <div class="actions"><a class="btn" href="${link}" target="_blank" rel="noopener">GitHub ↗</a><a class="btn ghost" href="#web">See it in the web</a></div>
+        <div class="actions"><button type="button" class="btn" data-play>Play demo</button><a class="btn ghost" href="${link}" target="_blank" rel="noopener">GitHub ↗</a><a class="btn ghost" href="#web">See it in the web</a></div>
       </div>
     </article>`;
   }).join('');
   // one video at a time, and none left playing on a page that was left
   const videos = [...root.querySelectorAll('video')];
-  root.addEventListener('play', (e) => videos.forEach((v) => { if (v !== e.target) v.pause(); }), true);
+  // the video's own controls cannot be pressed with hand control, so each card has a button too
+  const label = (v) => { v.closest('.project').querySelector('[data-play]').textContent = v.paused ? 'Play demo' : 'Pause demo'; };
+  root.addEventListener('click', (e) => {
+    const v = e.target.closest('[data-play]')?.closest('.project').querySelector('video');
+    if (v) v.paused ? v.play() : v.pause();
+  });
+  root.addEventListener('play', (e) => { videos.forEach((v) => { if (v !== e.target) v.pause(); }); label(e.target); }, true);
+  root.addEventListener('pause', (e) => label(e.target), true);
   return { pause: () => videos.forEach((v) => v.pause()) };
 }
