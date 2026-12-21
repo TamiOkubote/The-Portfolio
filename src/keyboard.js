@@ -199,16 +199,18 @@ export function createKeyboard() {
     if (!key) return;
     key.classList.add('is-pressed');
     key.animate([{ boxShadow: '0 0 34px #e9f26b' }, {}], { duration: 420 });
+    // the same physical key can become another character while held (Shift let go on "?" gives "/")
+    if (lit.get(e.code) !== key.dataset.key) unlight(e.code);
     lit.set(e.code, key.dataset.key);
     held.add(key.dataset.key);
   }, options);
-  const unlight = (code) => {
+  function unlight(code) {
     const name = lit.get(code);
     lit.delete(code);
     if (!name || [...lit.values()].includes(name)) return;
     held.delete(name);
     button(name)?.classList.remove('is-pressed');
-  };
+  }
   window.addEventListener('keyup', (e) => unlight(e.code), options);
   window.addEventListener('blur', () => [...lit.keys()].forEach(unlight), options);
   open(document.activeElement);
