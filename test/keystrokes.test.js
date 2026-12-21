@@ -26,6 +26,10 @@ test('two quick taps towards the camera; no dwell or repeat while down', () => {
   assert.deepEqual(replay([{}, {}, { z: -24 }, {}, {}, {}, { z: -22 }, {}]), [a, a]);
 });
 
+test('a lift anchors the next tap with just one hover frame at 30 fps', () => {
+  assert.deepEqual(replay([{}, {}, { y: 22 }, {}, {}, { y: 22 }, {}]), [a, a]);
+});
+
 test('ignore jitter, whole-hand movement, uncertain targets, tracking gaps and detached keys', () => {
   assert.deepEqual(replay([{}, { y: 3 }, { y: 6 }, {}, { shift: 45 }, { together: true, y: 25 }, {}]), []);
   assert.deepEqual(replay([{}, { key: b }, { y: 22 }, {}]), []);

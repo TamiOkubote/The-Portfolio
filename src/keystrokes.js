@@ -50,7 +50,9 @@ export function createKeystrokes() {
       if (now - t > 380 || Math.abs(p.x - start.x) > 0.42 || !key.isConnected) reset();
       else if (travel < stroke.peak * 0.45) {
         reset();
-        return hits[i]?.key === key ? key : null;
+        if (hits[i]?.key !== key) return null;
+        history.push({ t: now, fingers, hits });
+        return key;
       }
       return null;
     }
