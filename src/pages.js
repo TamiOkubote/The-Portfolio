@@ -7,6 +7,7 @@ export const PAGES = [
   ['about', 'About', 'Who I am and what I work on.'],
   ['cv', 'CV', 'A swarm of cursors rebuilds my CV.'],
   ['web', 'Web', 'Every job, project and skill, tied together.'],
+  ['projects', 'Projects', 'Five builds, with demo videos.'],
   ['calendar', 'Calendar', 'What I did, month by month.'],
   ['gestures', 'Gestures', 'Run the site with your hands.'],
   ['contact', 'Contact', 'Say hello.'],
@@ -67,7 +68,7 @@ export function createPages({ onShow = () => {} } = {}) {
     if (moved) { sections[id].tabIndex = -1; sections[id].focus({ preventScroll: true }); }
     onShow(id);
   }
-  const pieces = (id) => (id === 'intro' ? [] : sections[id].querySelectorAll(':scope > .head, :scope > .about-grid, :scope > .facts > div, :scope > .eyebrow, :scope > h2, :scope > .links, :scope > .frame, :scope > .chips, :scope > #web-stage, :scope > #cal, :scope > #tutorial > *, :scope > .pager'));
+  const pieces = (id) => (id === 'intro' ? [] : sections[id].querySelectorAll(':scope > .head, :scope > .about-grid, :scope > .facts > div, :scope > .eyebrow, :scope > h2, :scope > .links, :scope > .frame, :scope > .chips, :scope > #web-stage, :scope > #cal, :scope > #projects-list > *, :scope > #tutorial > *, :scope > .pager'));
 
   function go(id, animate = true) {
     const top = history.state?.top || 0;

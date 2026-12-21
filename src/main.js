@@ -9,18 +9,21 @@ import { createCalendar } from './calendar.js';
 import { createTutorial } from './tutorial.js';
 import { createPages } from './pages.js';
 import { createOpener } from './opener.js';
+import { createProjects } from './projects.js';
+import { createKeyboard } from './keyboard.js';
 
 const $ = (s) => document.querySelector(s);
 let playing = null;
 
 createCalendar($('#cal'));
 createTutorial($('#tutorial'));
+const projects = createProjects($('#projects-list'));
 const nav = $('#nav');
 const solid = () => {
   const sec = $('#intro');
   nav.classList.toggle('is-solid', sec.hidden || scrollY > sec.offsetTop + sec.offsetHeight - innerHeight - 4);
 };
-createPages({ onShow: () => { stopPlay(); solid(); } });
+createPages({ onShow: () => { stopPlay(); solid(); projects.pause(); } });
 
 let web = null;
 async function boot() {
@@ -97,6 +100,9 @@ document.querySelectorAll('[data-email]').forEach((a) => { a.href = 'mailto:' + 
 addEventListener('scroll', solid, { passive: true });
 
 // hand control: the camera and model are only loaded once it is switched on
+// with a real keyboard the on-screen one is always there, lighting each key as it is typed;
+// on touch screens it only appears with hand control, so the phone's own keyboard still works
+const keyboard = matchMedia('(pointer: fine)').matches ? createKeyboard() : undefined;
 const handsBtn = $('#hands-toggle');
 let hands = null, attempt = 0;
 async function toggleHands() {
@@ -107,7 +113,7 @@ async function toggleHands() {
   const onStop = () => { if (hands) toggleHands(); else if (attempt === mine) { attempt++; handsBtn.disabled = false; } };
   try {
     const { createHands } = await import('./hands.js');
-    const started = await createHands({ web: () => web, onStop, debug: new URLSearchParams(location.search).has('handsdebug') });
+    const started = await createHands({ web: () => web, onStop, keyboard, debug: new URLSearchParams(location.search).has('handsdebug') });
     if (attempt !== mine) { started.stop(); return; }
     hands = started;
     handsBtn.classList.add('is-on'); handsBtn.setAttribute('aria-pressed', 'true');

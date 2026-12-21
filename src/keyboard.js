@@ -38,6 +38,7 @@ export function createKeyboard() {
     preview.classList.toggle('is-invalid', field.type === 'date' && digits.length === 8 && !field.value);
   }
 
+  const lit = new Map(), held = new Set(); // physical key code -> lit key name; names lit now
   function render() {
     const numeric = field.type === 'date' || field.type === 'number';
     const advance = next ? 'Next' : field.closest('[role="dialog"]') ? 'Done' : 'Enter';
@@ -61,6 +62,7 @@ export function createKeyboard() {
         if (ACTIONS[key]) button.setAttribute('aria-label', ACTIONS[key]);
         if (key === '⇧') button.setAttribute('aria-pressed', String(shift));
         if (key === advance) button.className = 'hk-advance';
+        if (held.has(key)) button.classList.add('is-pressed');
         row.append(button);
       }
       rows.append(row);
@@ -135,6 +137,7 @@ export function createKeyboard() {
     observer.disconnect();
     if (mode === null) field.removeAttribute('inputmode'); else field.setAttribute('inputmode', mode);
     field = next = null;
+    lit.clear(); held.clear();
     digits = left.textContent = cursor.textContent = right.textContent = '';
     panel.remove();
   }
@@ -171,9 +174,43 @@ export function createKeyboard() {
     }
     update();
   }, options);
+  // Typing on the computer's keyboard lights the matching key here.
+  const NAMED = { ' ': 'Space', Backspace: '⌫', ArrowLeft: '←', ArrowRight: '→', Shift: '⇧', Delete: 'Clear' };
+  const button = (name) => [...panel.querySelectorAll('button')].find((b) => b.dataset.key === name);
+  function keyFor(e) {
+    if (e.key === 'Enter' || e.key === 'Tab') return rows.querySelector('.hk-advance');
+    const name = NAMED[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : '');
+    let key = name && button(name);
+    // a character on another layer: turn to that layer first
+    if (!key && name.length === 1 && !panel.classList.contains('is-pad')) {
+      const layer = [LETTERS, SYMBOLS, MORE].findIndex((l) => l.join('').includes(name));
+      if (layer < 0) return null;
+      symbols = layer > 0; shift = layer === 2;
+      render();
+      key = button(name);
+    }
+    return key;
+  }
   window.addEventListener('keydown', (e) => {
-    if (field && e.key === 'Escape') { e.stopImmediatePropagation(); hide(); }
+    if (!field) return;
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); hide(); return; }
+    if (!e.isTrusted || e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = keyFor(e);
+    if (!key) return;
+    key.classList.add('is-pressed');
+    key.animate([{ boxShadow: '0 0 34px #e9f26b' }, {}], { duration: 420 });
+    lit.set(e.code, key.dataset.key);
+    held.add(key.dataset.key);
   }, options);
+  const unlight = (code) => {
+    const name = lit.get(code);
+    lit.delete(code);
+    if (!name || [...lit.values()].includes(name)) return;
+    held.delete(name);
+    button(name)?.classList.remove('is-pressed');
+  };
+  window.addEventListener('keyup', (e) => unlight(e.code), options);
+  window.addEventListener('blur', () => [...lit.keys()].forEach(unlight), options);
   open(document.activeElement);
   return {
     panel,
