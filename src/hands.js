@@ -6,7 +6,6 @@ import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?ur
 import { readPose, createPinch, createStance, createSmoother } from './gestures.js';
 import { drawHand } from './holo.js';
 import { createKeyboard } from './keyboard.js';
-import { createKeystrokes, nearestKey, TIPS } from './keystrokes.js';
 import { LEGEND, openTutorial } from './tutorial.js';
 
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -92,7 +91,7 @@ function scrollStep(target, dy) {
   if (target !== window && top() === before) window.scrollBy({ top: dy, behavior: 'instant' });
 }
 
-export async function createHands({ web, onStop, debug = false }) {
+export async function createHands({ web, onStop, debug = false, keyboard: shared }) {
   const overlay = document.createElement('canvas');
   overlay.id = 'hands-overlay';
   const ctx = overlay.getContext('2d');
@@ -151,7 +150,7 @@ export async function createHands({ web, onStop, debug = false }) {
   addEventListener('resize', resize); resize();
 
   let stream = null, landmarker = null, alive = true, raf = 0;
-  const keyboard = createKeyboard();
+  const keyboard = shared || createKeyboard();
   let vw = 640, vh = 480;
   function cleanup() {
     if (!alive) return;
@@ -161,7 +160,7 @@ export async function createHands({ web, onStop, debug = false }) {
     frames.forEach((f) => { f.removeEventListener('load', watchFrame); try { f.contentWindow.removeEventListener('keydown', onKey, true); } catch { /* cross-origin */ } });
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (landmarker) landmarker.close();
-    keyboard.destroy();
+    if (!shared) keyboard.destroy();
     setHover(null);
     overlay.remove(); hud.remove();
     if (debug) delete window.__hands;
@@ -241,34 +240,6 @@ export async function createHands({ web, onStop, debug = false }) {
   const keyAt = (h) => keyboard.panel.isConnected ? clickableAt(h.x, h.y)?.closest('#hand-keyboard button') ?? null : null;
   const loading = (h, now) => { const p = h.pinch; return !p || p.fired || p.off ? 0 : Math.min(p.held / HOLD, 1); };
 
-  // Hit-test the displayed fingertips, not the larger hand in the camera preview.
-  function projectHand(h) {
-    const raw = h.pts, ax = (raw[4].x + raw[8].x) / 2, ay = (raw[4].y + raw[8].y) / 2;
-    const k = Math.min(SIZES[size][0], SIZES[size][1] / (Math.hypot(raw[0].x - raw[9].x, raw[0].y - raw[9].y) || 1));
-    return raw.map((q) => ({ x: h.x + (q.x - ax) * k, y: h.y + (q.y - ay) * k }));
-  }
-  function typeWithHands(live, now, scale) {
-    const keys = keyboard.panel.isConnected && live.length
-      ? [...keyboard.panel.querySelectorAll('button')].map((key) => ({ key, box: key.getBoundingClientRect() })) : [];
-    for (const h of live) {
-      h.display = projectHand(h);
-      h.tips = null;
-      if (!keys.length || h.pinch || h.gesture === 'pinch' || h.gap < 0.35) {
-        h.strokes?.reset();
-        continue;
-      }
-      h.strokes ??= createKeystrokes();
-      const hits = TIPS.map((tip) => nearestKey(h.display[tip], keys));
-      if (hits.some(Boolean)) h.tips = hits;
-      const key = h.strokes.read(h.pts, h.size * scale, hits, now);
-      if (!key) continue;
-      const name = key.textContent;
-      key.click();
-      key.animate([{ backgroundColor: '#5fe3ff', color: '#06121a' }, {}], { duration: 240 });
-      caption('Key tap', name);
-    }
-  }
-
   // One tracking result: { landmarks, worldLandmarks, handedness } as MediaPipe returns it.
   function process(res, now) {
     const scale = Math.max(W / vw, H / vh) * REACH;
@@ -283,24 +254,21 @@ export async function createHands({ web, onStop, debug = false }) {
       h.missed = false;
       h.seen = now;
       h.raw = lm;
-      // MediaPipe depth is in image widths, not pixels.
-      h.pts = lm.map((q) => ({ x: W / 2 + (0.5 - q.x) * vw * scale, y: H / 2 + (q.y - 0.5) * vh * scale, z: (q.z || 0) * vw * scale }));
+      h.pts = lm.map((q) => ({ x: W / 2 + (0.5 - q.x) * vw * scale, y: H / 2 + (q.y - 0.5) * vh * scale, z: q.z || 0 }));
       const pose = readPose(res.worldLandmarks[i], lm.map((q) => ({ x: q.x * vw, y: q.y * vh })));
       const was = { t: now, x: h.x, y: h.y }; // the ring as last drawn in the stance being left
       h.x = h.sx((h.pts[4].x + h.pts[8].x) / 2, now); h.y = h.sy((h.pts[4].y + h.pts[8].y) / 2, now);
       h.cx = h.px((h.pts[0].x + h.pts[9].x) / 2, now); h.cy = h.py((h.pts[0].y + h.pts[9].y) / 2, now);
       h.size = pose ? pose.size : 0;
-      h.gap = pose?.gap ?? 0;
       const pinching = h.isPinch(pose, now), stance = h.stanceOf(pose, now);
       if (stance !== h.stance) { h.left[h.stance] = was; h.stance = stance; h.since = now; h.grabbed = false; h.pointed = -Infinity; }
       h.gesture = pinching ? 'pinch' : stance;
     });
     for (const h of hands.values()) {
-      if (h.seen !== now) { h.missed = true; h.strokes?.reset(); }
+      if (h.seen !== now) h.missed = true;
       if (now - h.seen > 300) hands.delete(h.key);
     }
     const live = [...hands.values()].filter((h) => h.seen === now);
-    typeWithHands(live, now, scale);
 
     // pinch and hold: click. Pinch and drag: select text or turn the web
     for (const h of live) {
@@ -334,13 +302,12 @@ export async function createHands({ web, onStop, debug = false }) {
       while (h.sizes.length && now - h.sizes[0].t > 700) h.sizes.shift();
     }
     const grown = (h) => { let low = Infinity; for (const s of h.sizes) { if (!s.v) low = Infinity; else low = Math.min(low, s.v); } return low < Infinity ? h.size / low : 0; };
-    const pushing = live.length === 2 && live.every((h) => h.stance === 'up' && !h.tips);
+    const pushing = live.length === 2 && live.every((h) => h.stance === 'up');
     if (pushing && pushReady && live.every((h) => grown(h) >= PUSH)) { pushReady = false; pushAt = now; pushOut(); }
     else if (!pushReady && now - pushAt > 500 && (!pushing || live.every((h) => grown(h) < 1.12))) pushReady = true;
 
     // point up, swipe down and grab in are one-hand gestures: a second hand that has settled in switches them off
     for (const h of live) {
-      if (h.tips) continue;
       if (live.some((o) => o !== h && now - o.born > 250)) continue;
       const held = now - h.since;
       const from = (stance) => { const l = h.left[stance]; return l && now - held - l.t <= FLICK ? l : null; };
@@ -356,7 +323,7 @@ export async function createHands({ web, onStop, debug = false }) {
 
     // hover follows the first hand that is pointing
     const pointer = live.find((h) => h.stance !== 'down' && h.stance !== 'closed');
-    setHover(pointer && !pointer.tips ? clickableAt(pointer.x, pointer.y) : null);
+    setHover(pointer ? clickableAt(pointer.x, pointer.y) : null);
     if (pointer) { const w = overWeb(pointer.x, pointer.y); if (w) w.hoverAt(pointer.x, pointer.y); }
 
     setStatus(live.length ? live.map((h) => NAME[h.gesture]).join(' · ') : 'Show a hand to the camera');
@@ -381,7 +348,10 @@ export async function createHands({ web, onStop, debug = false }) {
     ctx.clearRect(0, 0, W, H);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const h of live) {
-      const p = h.display, tint = TINT[h.gesture];
+      // shrunk around the ring, so the ring stays where the hand points
+      const raw = h.pts, ax = (raw[4].x + raw[8].x) / 2, ay = (raw[4].y + raw[8].y) / 2;
+      const k = Math.min(SIZES[size][0], SIZES[size][1] / (Math.hypot(raw[0].x - raw[9].x, raw[0].y - raw[9].y) || 1));
+      const p = raw.map((q) => ({ x: h.x + (q.x - ax) * k, y: h.y + (q.y - ay) * k })), tint = TINT[h.gesture];
       drawHand(ctx, p, tint);
       ctx.save();
       ctx.globalAlpha = 0.8; ctx.fillStyle = tint;
@@ -398,12 +368,6 @@ export async function createHands({ web, onStop, debug = false }) {
     }
     ctx.restore();
     for (const h of live) {
-      h.tips?.forEach((hit, i) => {
-        if (!hit) return;
-        const p = h.display[TIPS[i]];
-        ctx.save(); ctx.fillStyle = '#f6ff9e'; ctx.strokeStyle = '#06070c'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); ctx.restore();
-      });
       if (h.stance === 'down' || h.stance === 'closed') continue;
       // the ring marks the spot a pinch acts on; while a pinch is held a circle loads round it, and closes on the click
       const load = loading(h, now), flash = Math.max(0, 1 - (now - h.flash) / 350);

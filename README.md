@@ -17,7 +17,6 @@ Content lives in `src/data.js` (intro statements, web nodes and threads) and `pu
 | Gesture | How to do it | What happens |
 |---|---|---|
 | Pinch and hold | Touch thumb and index finger together and keep them there | A circle loads around the ring, then it clicks what the ring is on |
-| Key tap | Hover a yellow fingertip dot over a key, dip one finger down or towards the camera, then lift | Types the estimated key once, without a pinch |
 | Push out | Both open palms near your chest, then push them towards the camera | The web zooms out; an open light closes and the whole web comes back |
 | Grab in | An open hand held out, then curled closed and pulled back, like "come here" | The web zooms in on the light nearest the ring |
 | Point up | Index finger pointing up, other fingers curled; hold it or point again and again | The page scrolls up, once per point and again while held |
@@ -26,7 +25,7 @@ Content lives in `src/data.js` (intro statements, web nodes and threads) and `pu
 
 Each gesture shows a subtitle naming it and what it did.
 
-With hand control on, focus a text field to open the on-screen keyboard. Keep your fingers apart and tap one finger at a time on either hand. The camera estimates the key from the fingertip positions just before each tap, not physical contact. Pinch and hold still works if the camera misses a tap. Use Shift for a capital, 123 for symbols, the arrows to move the cursor, and Next to move between fields. Goal counts and planner dates use a number pad: the first digit replaces the current value, and dates are entered as YYYYMMDD. Hide or Escape dismisses the keyboard without switching off the camera.
+Focus a text field to open the on-screen keyboard (on a touch screen, only with hand control on). Type on your computer's keyboard and each key you press lights up on the on-screen one. With hand control on you can also pinch and hold a key until the ring fills. Use Shift for a capital, 123 for symbols, the arrows to move the cursor, and Next to move between fields. Goal counts and planner dates use a number pad: the first digit replaces the current value, and dates are entered as YYYYMMDD. Hide or Escape dismisses the keyboard without switching off the camera.
 
 `?handsdebug` starts it without a camera and exposes `window.__hands.feed(result)` for scripted checks.
 
