@@ -149,7 +149,7 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
 #hands-hud .hh-row { display: flex; gap: 6px; margin-top: 8px; }
 #hands-hud button { pointer-events: auto; flex: 1; font: 500 12px var(--sans); color: #d5f6ff; background: rgba(95,227,255,.1); border: 1px solid rgba(95,227,255,.35); border-radius: 8px; padding: 5px 8px; cursor: pointer; }
 #hands-hud button:hover, #hands-hud button.hand-hover { background: rgba(95,227,255,.25); }
-#hands-hud .hh-legend { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid rgba(95,227,255,.2); }
+#hands-hud .hh-legend { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid rgba(95,227,255,.2); max-height: max(48px, 100dvh - 405px); overflow: auto; pointer-events: auto; }
 #hands-hud .hh-legend div + div { margin-top: 6px; }
 #hands-hud dt { font-weight: 600; color: #fff; }
 #hands-hud dd { margin: 0; color: #a9cbd6; }
@@ -164,6 +164,7 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
   #hands-toggle { position: fixed; right: 12px; top: 56px; margin: 0; background: rgba(6,7,12,.8); }
   #hands-hud { width: 200px; left: 8px; top: 56px; bottom: auto; }
   #hands-hud dd em { display: none; }
+  #hands-hud .hh-legend { max-height: max(48px, 100dvh - 240px); }
   #hands-hud .hh-cam { display: none; }
 }
 

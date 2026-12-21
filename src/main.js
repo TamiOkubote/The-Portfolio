@@ -31,13 +31,13 @@ async function boot() {
       document.fonts.load('600 20px "Inter Variable"'),
     ]);
   } catch { /* fall back to system fonts */ }
-  createOpener($('#opener'));
+  const opening = createOpener($('#opener'));
 
   const webgl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
   if (!webgl) { document.documentElement.classList.add('no-webgl'); return; }
 
   createIntro({
-    canvas: $('#intro-canvas'), section: $('#intro'),
+    canvas: $('#intro-canvas'), section: $('#intro'), opening,
     els: {
       title: $('#intro-title'), hint: $('#intro-hint'), blue: $('#intro-blue'), statements: $('#intro-statements'),
       caption: $('#intro-caption'), capNum: $('#cap-num'), capTitle: $('#cap-title'), capRole: $('#cap-role'), capDot: $('#cap-dot'),

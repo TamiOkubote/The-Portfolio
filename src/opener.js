@@ -1,6 +1,5 @@
 // The opening: on the dark of the intro, one card flips through the work, the name opens out either side of it,
-// then the name is set large in type characters with the cards scattered over it, and it all lifts away to
-// show the intro's title screen underneath.
+// then the cards scatter over the name and become the outer panels of the 3D tunnel.
 import gsap from 'gsap';
 import { NODES, PROFILE } from './data.js';
 import { tileTexture } from './cards.js';
@@ -18,7 +17,8 @@ export function createOpener(root) {
     <div class="op-word"><span>${first}</span><span>${rest.join(' ')}</span></div>
     <div class="op-cards">${story.map(() => '<div class="op-card"></div>').join('')}</div>`;
   const cards = [...root.querySelectorAll('.op-card')], words = root.querySelectorAll('.op-word span'), ascii = root.querySelector('.op-ascii');
-  cards.forEach((a, i) => a.append(tileTexture(story[i], i * 3 + 1).image));
+  const textures = story.map((node, i) => tileTexture(node, i * 3 + 1));
+  cards.forEach((a, i) => a.append(textures[i].image));
 
   // ---- the name, set in characters
   const ctx = ascii.getContext('2d');
@@ -53,6 +53,12 @@ export function createOpener(root) {
   // ---- the sequence
   const spot = (i) => { const w = root.clientWidth, h = root.clientHeight, [x, y] = SPOTS[i], k = w < 700 ? 1.7 : 1; return { x: Math.max(-0.36, Math.min(0.36, x * k)) * w, y: Math.min(y, w < 700 ? 0.24 : 1) * h * 0.92 }; };
   const gap = Math.min(root.clientWidth * 0.11, 110), t1 = 0.15 + cards.length * 0.17;
+  const panels = cards.map((card, i) => {
+    const { x, y } = spot(i);
+    const angle = (Math.atan2(x, y) + 2 * Math.PI) % (2 * Math.PI);
+    return { angle, radius: Math.hypot(x, y), width: card.offsetWidth * SPOTS[i][2], texture: textures[i] };
+  }).sort((a, b) => a.angle - b.angle);
+  const opening = { panels, progress: 0 };
   layout();
   const flicker = setInterval(shimmer, 140);
   document.body.classList.add('op-playing');
@@ -61,12 +67,13 @@ export function createOpener(root) {
   function done() {
     if (over) return;
     over = true;
+    opening.progress = 1;
     clearInterval(flicker); tl.kill(); root.remove();
     document.body.classList.remove('op-playing');
     ways.forEach((w) => removeEventListener(w, leave, true));
   }
   // any input (and a resize, which would move every card) lifts it away at once
-  function leave() { if (over || leaving) return; leaving = true; tl.kill(); gsap.to(root, { autoAlpha: 0, duration: 0.3, onComplete: done }); }
+  function leave() { if (over || leaving) return; leaving = true; opening.progress = 1; tl.kill(); gsap.to(root, { autoAlpha: 0, duration: 0.3, onComplete: done }); }
   let leaving = false;
   ways.forEach((w) => addEventListener(w, leave, { capture: true, passive: true }));
 
@@ -83,9 +90,10 @@ export function createOpener(root) {
     .to(ascii, { autoAlpha: 1, duration: 0.9, ease: 'power1.out' }, t1 + 1.35)
     .set(cards, { autoAlpha: 1 }, t1 + 1.4);
   cards.forEach((a, i) => tl.to(a, { ...spot(i), scale: SPOTS[i][2], zIndex: i, duration: 1.1, ease: 'expo.out' }, t1 + 1.4 + i * 0.03));
-  // the cards fall back into the middle, where the intro's ring of cards is waiting, and the dark lifts
+  // Crossfade onto the same textures at the same screen coordinates before they turn.
   const t2 = t1 + 3.5;
-  cards.forEach((a, i) => tl.to(a, { x: 0, y: 0, scale: 0.2, rotation: (i % 2 ? 1 : -1) * (60 + i * 25), autoAlpha: 0, duration: 0.8, ease: 'power3.in' }, t2 + i * 0.03));
-  tl.to(ascii, { autoAlpha: 0, scale: 1.08, duration: 0.7, ease: 'power2.in' }, t2)
-    .to(root, { autoAlpha: 0, duration: 0.7, ease: 'power1.inOut' }, t2 + 0.55);
+  tl.to(ascii, { autoAlpha: 0, scale: 1.08, duration: 0.5, ease: 'power2.in' }, t2)
+    .to(root, { autoAlpha: 0, duration: 0.32, ease: 'power1.inOut' }, t2 + 0.22)
+    .to(opening, { progress: 1, duration: 2.15, ease: 'none' }, t2 + 0.52);
+  return opening;
 }
