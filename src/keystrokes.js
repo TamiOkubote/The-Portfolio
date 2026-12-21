@@ -17,6 +17,7 @@ export function nearestKey(point, keys) {
 // Vote before the dip: by the bottom of a stroke a fingertip can already
 // overlap the next row. Reject an ambiguous pass between two keys.
 function estimate(history, finger) {
+  if (history.length === 1) return history[0].hits[finger]?.key;
   const votes = new Map();
   let total = 0, best = 0, winner = null;
   for (const sample of history) {
@@ -51,8 +52,8 @@ export function createKeystrokes() {
       else if (travel < stroke.peak * 0.45) {
         reset();
         if (hits[i]?.key !== key) return null;
-        // The lift anchors the next motion, but its key belongs to the completed tap.
-        history.push({ t: now, fingers, hits: hits.map((hit, j) => j === i ? null : hit) });
+        // Use the lift for immediate repeats, but give it no vote once a new aim is available.
+        history.push({ t: now, fingers, hits: hits.map((hit, j) => j === i ? { key, weight: 0 } : hit) });
         return key;
       }
       return null;

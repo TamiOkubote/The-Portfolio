@@ -31,6 +31,13 @@ test('a lift anchors the next tap with just one hover frame at 30 fps', () => {
   assert.deepEqual(replay([{}, {}, { y: 22 }, {}, { key: b, weight: 0.6 }, { key: b, y: 22 }, { key: b }]), [a, b]);
 });
 
+test('a 15 fps camera can capture two taps with no extra frame between lift and dip', () => {
+  const frames = [0, 22, 0, 22, 0].map((y, i) => ({ y, t: i * 67 }));
+  assert.deepEqual(replay(frames), [a, a]);
+  frames[4].key = b;
+  assert.deepEqual(replay(frames), [a]);
+});
+
 test('ignore jitter, whole-hand movement, uncertain targets, tracking gaps and detached keys', () => {
   assert.deepEqual(replay([{}, { y: 3 }, { y: 6 }, {}, { shift: 45 }, { together: true, y: 25 }, {}]), []);
   assert.deepEqual(replay([{}, { key: b }, { y: 22 }, {}]), []);
