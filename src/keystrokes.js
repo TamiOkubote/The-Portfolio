@@ -51,7 +51,8 @@ export function createKeystrokes() {
       else if (travel < stroke.peak * 0.45) {
         reset();
         if (hits[i]?.key !== key) return null;
-        history.push({ t: now, fingers, hits });
+        // The lift anchors the next motion, but its key belongs to the completed tap.
+        history.push({ t: now, fingers, hits: hits.map((hit, j) => j === i ? null : hit) });
         return key;
       }
       return null;

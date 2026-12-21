@@ -5,11 +5,11 @@ import { createKeystrokes, nearestKey, TIPS } from '../src/keystrokes.js';
 const a = { name: 'a', isConnected: true }, b = { name: 'b', isConnected: true };
 function replay(frames, tip = 8) {
   const detector = createKeystrokes(), typed = [];
-  for (const [frame, { y = 0, z = 0, shift = 0, key = a, together = false, t = frame * 33 }] of frames.entries()) {
+  for (const [frame, { y = 0, z = 0, shift = 0, key = a, weight = 1, together = false, t = frame * 33 }] of frames.entries()) {
     const points = Array.from({ length: 21 }, (_, i) => ({
       x: 0, y: shift + (i === tip || (together && TIPS.includes(i)) ? y : 0), z: i === tip ? z : 0,
     }));
-    const result = detector.read(points, 100, TIPS.map(() => ({ key, weight: 1 })), t);
+    const result = detector.read(points, 100, TIPS.map(() => ({ key, weight })), t);
     if (result) typed.push(result);
   }
   return typed;
@@ -28,6 +28,7 @@ test('two quick taps towards the camera; no dwell or repeat while down', () => {
 
 test('a lift anchors the next tap with just one hover frame at 30 fps', () => {
   assert.deepEqual(replay([{}, {}, { y: 22 }, {}, {}, { y: 22 }, {}]), [a, a]);
+  assert.deepEqual(replay([{}, {}, { y: 22 }, {}, { key: b, weight: 0.6 }, { key: b, y: 22 }, { key: b }]), [a, b]);
 });
 
 test('ignore jitter, whole-hand movement, uncertain targets, tracking gaps and detached keys', () => {
