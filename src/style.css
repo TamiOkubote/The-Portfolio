@@ -220,6 +220,7 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
   .stages { grid-template-columns: 1fr; }
 }
 @media print, (prefers-reduced-motion: reduce) { .project, .stages li { opacity: 1; transform: none; transition: none; } }
+@media print { #nav { position: absolute; } }
 
 /* gesture tutorial */
 #tutorial { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
