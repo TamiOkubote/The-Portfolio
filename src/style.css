@@ -180,9 +180,16 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
   #hands-hud dd { display: none; }
 }
 
-/* projects */
-.project { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: center; padding: 44px 0; border-top: 1px solid var(--line); }
-.project:nth-child(even) .frame { order: 2; }
+/* projects: a timeline, newest first */
+#projects-list { position: relative; margin-left: 8px; padding-left: 34px; border-left: 1px solid var(--line); }
+.project { position: relative; padding: 0 0 72px; opacity: 0; transform: translateY(48px); transition: opacity .8s ease, transform .8s cubic-bezier(.2, .7, .2, 1); }
+.project.is-in { opacity: 1; transform: none; }
+.project::before { content: ''; position: absolute; left: -41px; top: 8px; width: 13px; height: 13px; border-radius: 50%; background: var(--bg, #06070c); border: 2px solid var(--ink); transition: background .6s .3s, box-shadow .6s .3s; }
+.project.is-in::before { background: var(--ink); box-shadow: 0 0 0 5px #ffffff1c; }
+.project-when { margin: 0 0 20px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.project-when b { font: 400 28px var(--serif); color: var(--ink); }
+.project-when span { font-size: 13px; color: var(--muted, #8b91a5); letter-spacing: .04em; }
+.project-main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: center; }
 .project .frame { background: #000; }
 .project video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
 .project h3 { margin: 6px 0 10px; font-size: clamp(34px, 4vw, 52px); }
@@ -192,10 +199,27 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
 .project li + li { margin-top: 6px; }
 .project .chips span { font-size: 12px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; color: #c9cedc; }
 .project .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.project h4 { margin: 36px 0 0; font: 600 13px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink); }
+.project h4 span { margin-left: 10px; font-weight: 400; letter-spacing: .02em; text-transform: none; color: #8b91a5; }
+.stages { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 26px 22px; counter-reset: stage; }
+.stages li { position: relative; padding-top: 18px; border-top: 1px solid var(--line); counter-increment: stage; opacity: 0; transform: translateY(14px); transition: opacity .6s, transform .6s; }
+.project.is-in .stages li { opacity: 1; transform: none; }
+.stages li:nth-child(1) { transition-delay: .35s; } .stages li:nth-child(2) { transition-delay: .45s; } .stages li:nth-child(3) { transition-delay: .55s; }
+.stages li:nth-child(4) { transition-delay: .65s; } .stages li:nth-child(5) { transition-delay: .75s; } .stages li:nth-child(6) { transition-delay: .85s; }
+.stages li::before { content: ''; position: absolute; top: -4px; left: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.stage-date { margin: 0 0 4px; font-size: 12px; letter-spacing: .06em; color: #8b91a5; }
+.stage-date::before { content: counter(stage, decimal-leading-zero) ' · '; }
+.stages h5 { margin: 0 0 6px; font: 600 15px var(--sans); color: #fff; }
+.stages p:not(.stage-date) { margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; color: #c9cedc; }
+.stages a { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: #8b91a5; text-decoration: none; }
+.stages a:is(:hover, .hand-hover) { color: #fff; text-decoration: underline; }
 @media (max-width: 900px) {
-  .project { grid-template-columns: 1fr; gap: 20px; padding: 32px 0; }
-  .project:nth-child(even) .frame { order: 0; }
+  #projects-list { margin-left: 4px; padding-left: 22px; }
+  .project::before { left: -29px; }
+  .project-main { grid-template-columns: 1fr; gap: 20px; }
+  .stages { grid-template-columns: 1fr; }
 }
+@media (prefers-reduced-motion: reduce) { .project, .stages li { opacity: 1; transform: none; transition: none; } }
 
 /* gesture tutorial */
 #tutorial { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
