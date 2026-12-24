@@ -218,8 +218,10 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
     const tip = h.pts[dir < 0 ? 8 : 4].y / H, far = Math.max(0, Math.min(1, dir < 0 ? 1 - tip : tip));
     const a = h.auto || (h.auto = { target: scrollerAt(h.cx, h.cy), said: -Infinity, far: h.far(far, now) });
     a.far = h.far(far, now);
-    if (!glide.v || glide.v * dir < 0) { glide.v = 0; glide.t = performance.now(); }
-    glide.target = a.target; glide.fed = performance.now();
+    const at = performance.now();
+    if (glide.v * dir < 0) glide.v = 0;
+    if (!glide.v && at - glide.fed >= 250) glide.t = at; // the scroll loop was idle: start its clock here
+    glide.target = a.target; glide.fed = at;
     glide.want = dir * innerHeight / 1000 * (SCROLL_SLOW + (SCROLL_FAST - SCROLL_SLOW) * a.far ** 3);
     if (now - a.said >= 2000) {
       if (a.said < 0) dispatchEvent(new Event('hands:scroll'));
@@ -243,7 +245,7 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
   // A pinch held in about the same place loads a circle round the ring; when the circle closes, it clicks.
   // Letting go, wandering off or starting a drag before then cancels it.
   function startPinch(h, now) {
-    glide.v = 0;
+    glide.v = 0; glide.fed = -Infinity;
     h.pinch = { held: 0, at: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null, fired: false, off: false, key: keyAt(h) };
   }
   const keyAt = (h) => keyboard.panel.isConnected ? clickableAt(h.x, h.y)?.closest('#hand-keyboard button') ?? null : null;
@@ -270,7 +272,7 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
       h.cx = h.px((h.pts[0].x + h.pts[9].x) / 2, now); h.cy = h.py((h.pts[0].y + h.pts[9].y) / 2, now);
       h.size = pose ? pose.size : 0;
       const pinching = h.isPinch(pose, now), stance = h.stanceOf(pose, now);
-      if (stance !== h.stance) { h.left[h.stance] = was; h.stance = stance; h.since = now; h.grabbed = false; h.auto = null; }
+      if (stance !== h.stance) { h.left[h.stance] = was; h.stance = stance; h.since = now; h.grabbed = false; if (h.auto) glide.fed = -Infinity; h.auto = null; }
       h.gesture = pinching ? 'pinch' : stance;
     });
     for (const h of hands.values()) {
@@ -400,9 +402,9 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
     const held = performance.now() - glide.fed < 250; // the gesture was seen in the last few camera frames
     if (!glide.v && !held) return;
     // a frame's timestamp can be earlier than the gesture that landed during it
-    const dt = Math.max(0, Math.min(t - glide.t, 50)); glide.t = Math.max(t, glide.t);
+    const dt = Math.max(0, Math.min(t - glide.t, 100)); glide.t = Math.max(t, glide.t);
     if (held) glide.v += (glide.want - glide.v) * (1 - Math.exp(-dt / 140));
-    else { glide.v *= Math.pow(0.86, dt / 16); if (Math.abs(glide.v) < 0.03) glide.v = 0; }
+    else { glide.v *= Math.pow(0.8, dt / 16); if (Math.abs(glide.v) < 0.03) glide.v = 0; }
     scrollStep(glide.target, glide.v * dt);
   }
   raf = requestAnimationFrame(tick);
