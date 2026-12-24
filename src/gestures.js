@@ -41,7 +41,11 @@ export function readPose(world, image) {
   const gap = gap2 < 0.22 && gap3 < 0.85 ? Math.min(gap2, gap3) : gap3;
   // how far the index fingertip sits above its knuckle on screen, in hand sizes
   const indexUp = size > 1e-6 ? (flat[5].y - flat[8].y) / size : 0;
-  return { gap, open, rest, index, indexUp, up, size, palm: extended === 4 && gap > 0.5 };
+  // the thumb: how far its tip is from the index knuckle, in palm lengths (about 0.3 tucked in, 0.9
+  // out), and how far the tip hangs below the lowest knuckle and its own base on screen, in hand sizes
+  const thumb = dist(world[4], world[5]) / scale;
+  const thumbDown = size > 1e-6 ? (flat[4].y - Math.max(flat[2].y, ...FINGERS.map(([mcp]) => flat[mcp].y))) / size : 0;
+  return { gap, open, rest, index, indexUp, up, thumb, thumbDown, size, palm: extended === 4 && gap > 0.5 };
 }
 
 // A pinch is thumb and index touching while the other fingers stay out of a fist. It is entered
@@ -63,18 +67,20 @@ export function createPinch() {
 //   'closed'  fingers curled in towards the palm
 //   'point'   index finger pointing up, the other fingers curled. It takes longer to settle than
 //             the others, because a hand that is closing passes through it
+//   'thumb'   thumbs down: a fist with the thumb out and pointing down. It settles as slowly as 'point'
 export function createStance() {
   let label = null, cand = null, since = 0;
   return (pose, now) => {
     let raw = null;
     if (pose) {
-      if (pose.up < -0.6) raw = 'down';
+      if (pose.open < 1.25 && pose.thumb > (label === 'thumb' ? 0.55 : 0.7) && pose.thumbDown > (label === 'thumb' ? 0.2 : 0.35)) raw = 'thumb';
+      else if (pose.up < -0.6) raw = 'down';
       else if (pose.open > 1.42 && pose.up > 0.5) raw = 'up';
       else if (pose.index > 1.5 && pose.rest < 1.08 && pose.indexUp > 0.6) raw = 'point';
       else if (pose.open < 1.2 && pose.up > -0.45 && pose.up < 0.6) raw = 'closed';
     }
     if (raw !== cand) { cand = raw; since = now; }
-    if (raw !== label && now - since >= (raw === 'point' ? 180 : 40)) label = raw;
+    if (raw !== label && now - since >= (raw === 'point' || raw === 'thumb' ? 180 : 40)) label = raw;
     return label;
   };
 }

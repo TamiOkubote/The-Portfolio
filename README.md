@@ -19,8 +19,8 @@ Content lives in `src/data.js` (intro statements, web nodes and threads) and `pu
 | Pinch and hold | Touch thumb and index finger together and keep them there | A circle loads around the ring, then it clicks what the ring is on |
 | Push out | Both open palms near your chest, then push them towards the camera | The web zooms out; an open light closes and the whole web comes back |
 | Grab in | An open hand held out, then curled closed and pulled back, like "come here" | The web zooms in on the light nearest the ring |
-| Point up | Index finger pointing up, other fingers curled; hold it or point again and again | The page scrolls up, once per point and again while held |
-| Swipe down | Fingers pointing up, then flicked down | The page scrolls down |
+| Point up | Index finger pointing up, other fingers curled, held | The page scrolls up for as long as it is held; the higher the hand on screen, the faster |
+| Thumbs down | A fist with the thumb pointing down, held | The page scrolls down for as long as it is held; the lower the hand on screen, the faster |
 | Pinch, hold and drag | | Over text: select it. Over the web: turn it |
 
 Each gesture shows a subtitle naming it and what it did.
