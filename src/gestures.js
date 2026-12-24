@@ -73,7 +73,7 @@ export function createStance() {
   return (pose, now) => {
     let raw = null;
     if (pose) {
-      if (pose.open < 1.25 && pose.thumb > (label === 'thumb' ? 0.55 : 0.7) && pose.thumbDown > (label === 'thumb' ? 0.2 : 0.35)) raw = 'thumb';
+      if (pose.open < 1.25 && pose.thumb > (label === 'thumb' ? 0.4 : 0.5) && pose.thumbDown > (label === 'thumb' ? 0.2 : 0.35)) raw = 'thumb';
       else if (pose.up < -0.6) raw = 'down';
       else if (pose.open > 1.42 && pose.up > 0.5) raw = 'up';
       else if (pose.index > 1.5 && pose.rest < 1.08 && pose.indexUp > 0.6) raw = 'point';

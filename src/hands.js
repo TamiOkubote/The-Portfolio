@@ -220,7 +220,7 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
     a.far = h.far(far, now);
     const at = performance.now();
     if (glide.v * dir < 0) glide.v = 0;
-    if (!glide.v && at - glide.fed >= 250) glide.t = at; // the scroll loop was idle: start its clock here
+    if (!glide.v && at - glide.fed >= 150) glide.t = at; // the scroll loop was idle: start its clock here
     glide.target = a.target; glide.fed = at;
     glide.want = dir * innerHeight / 1000 * (SCROLL_SLOW + (SCROLL_FAST - SCROLL_SLOW) * a.far ** 3);
     if (now - a.said >= 2000) {
@@ -399,7 +399,7 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
   function tick(t) {
     if (!alive) return;
     raf = requestAnimationFrame(tick);
-    const held = performance.now() - glide.fed < 250; // the gesture was seen in the last few camera frames
+    const held = performance.now() - glide.fed < 150; // the gesture was seen in the last few camera frames
     if (!glide.v && !held) return;
     // a frame's timestamp can be earlier than the gesture that landed during it
     const dt = Math.max(0, Math.min(t - glide.t, 100)); glide.t = Math.max(t, glide.t);
