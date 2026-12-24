@@ -7,14 +7,18 @@ export const LEGEND = [
   ['Pinch and hold', 'Touch thumb and index finger together and keep them there.', 'When the circle fills, the ring clicks. Let go early to cancel. In a text box, pinch and hold each key to type, releasing between keys.', 'hold'],
   ['Push out', 'Hold both open palms near your chest, then push them towards the camera.', 'The web zooms out. If a light is open, it closes and the whole web comes back.', 'push'],
   ['Grab in', 'Hold an open hand out, then curl it closed and pull it back, like "come here".', 'The web zooms in on the light nearest the ring.', 'grab'],
-  ['Point up', 'Point your index finger up, other fingers curled. Hold it, or point again and again.', 'The page scrolls up, once for each point and again while you hold it.', 'point'],
-  ['Swipe down', 'Point your fingers up, then flick them down.', 'The page scrolls down.', 'down'],
+  ['Point up', 'Point your index finger up, other fingers curled, and keep it there.', 'The page scrolls up for as long as you point. Raise your hand towards the top of the screen to go faster.', 'point'],
+  ['Thumbs down', 'Make a fist with your thumb pointing down, and keep it there.', 'The page scrolls down for as long as you hold it. Lower your hand towards the bottom of the screen to go faster.', 'thumb'],
   ['Pinch and drag', 'Pinch, then move your hand straight away.', 'Selects text, or turns the web.', 'drag'],
 ];
 
 // pinch and hold: the recorded pinch, kept closed for a second while its circle loads
 const SHUT = 5, KEPT = 12;
 CLIPS.hold = [...CLIPS.pinch.slice(0, SHUT + 1), ...Array(KEPT).fill(CLIPS.pinch[SHUT]), ...CLIPS.pinch.slice(14)];
+
+// thumbs down: a posed fist with the thumb pointing down, sinking as the scroll speeds up
+const FIST = [700, 440, 640, 550, 560, 630, 520, 730, 500, 830, 430, 600, 330, 590, 340, 540, 420, 545, 400, 520, 300, 515, 310, 465, 390, 470, 410, 440, 315, 435, 325, 390, 400, 395, 440, 370, 355, 365, 365, 325, 430, 330];
+CLIPS.thumb = Array.from({ length: 22 }, (_, i) => { const k = Math.min(i / 16, 1), dy = -230 + 330 * k * k * (3 - 2 * k); return [FIST.map((v, j) => (j % 2 ? v + dy : v))]; });
 
 const FPS = 12, REST = 0.7; // seconds held on the last frame before the loop starts again
 

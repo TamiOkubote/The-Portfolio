@@ -9,15 +9,17 @@ import { createKeyboard } from './keyboard.js';
 import { LEGEND, openTutorial } from './tutorial.js';
 
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-const TINT = { pinch: '#eaf7ff', closed: '#8fb4ff', point: '#eaf7ff', down: '#57d0ff', up: '#57d0ff', null: '#57d0ff' };
-const NAME = { pinch: 'Pinch', closed: 'Closed hand', point: 'Pointing up', down: 'Fingers down', up: 'Open hand', null: 'Tracking' };
+const TINT = { pinch: '#eaf7ff', closed: '#8fb4ff', point: '#eaf7ff', thumb: '#eaf7ff', down: '#57d0ff', up: '#57d0ff', null: '#57d0ff' };
+const NAME = { pinch: 'Pinch', closed: 'Closed hand', point: 'Pointing up', thumb: 'Thumbs down', down: 'Fingers down', up: 'Open hand', null: 'Tracking' };
 const CLICKABLE = 'a[href], button, [role="button"], input, select, textarea, summary, label';
 const REACH = 1.3;        // the middle of the camera frame covers the whole window
 const DRAG_START = 22;    // px a pinch may drift before it becomes a drag
 const TAP_DRIFT = 70;     // px the ring may wander while a held pinch loads its click
 const HOLD = 900;         // ms a pinch is held before it clicks
-const FLICK = 450;        // ms a hand may take to turn over in a swipe
-const POINT_REPEAT = 550; // ms between scrolls while it keeps pointing
+const FLICK = 450;        // ms an open hand may take to close in a grab
+// point up / thumbs down scroll for as long as they are held: window heights a second at the
+// middle of the window and at its edge
+const SCROLL_SLOW = 0.15, SCROLL_FAST = 2.6;
 // the hologram is drawn smaller than the hand appears to the camera: [scale, longest palm in px]
 const SIZES = { small: [0.55, 78], medium: [0.75, 108], large: [1, 150] };
 const SIZE_KEY = 'tami-hand-size';
@@ -74,7 +76,7 @@ function caretAt(x, y) {
   if (x < box.left - 8 || x > box.right + 8 || y < box.top - 8 || y > box.bottom + 8) return null;
   return { node, offset };
 }
-// What a swipe should scroll: the nearest scrollable box under the hand, else the page.
+// What a scroll gesture should move: the nearest scrollable box under the hand, else the page.
 function scrollerAt(x, y) {
   let el = deepAt(x, y);
   const view = el && el.ownerDocument.defaultView;
@@ -209,14 +211,23 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
     const title = w.zoomInAt(x, y);
     caption('Grab in', title ? 'Zoom in on ' + title : 'Zoom in');
   }
-  const glide = { target: null, v: 0, t: 0 };
-  function swipe(h, dir) {
-    const far = innerHeight * 0.65 / 152; // the speed whose glide covers about two thirds of the window
+  // Point up scrolls up and thumbs down scrolls down, for as long as the gesture is held. The speed
+  // follows the hand: the nearer the fingertip is to the top (thumb to the bottom), the faster.
+  const glide = { target: null, v: 0, t: 0, want: 0, fed: -Infinity };
+  function autoScroll(h, dir, now) {
+    const tip = h.pts[dir < 0 ? 8 : 4].y / H, far = Math.max(0, Math.min(1, dir < 0 ? 1 - tip : tip));
+    const a = h.auto || (h.auto = { target: scrollerAt(h.cx, h.cy), said: -Infinity, far: h.far(far, now) });
+    a.far = h.far(far, now);
+    const at = performance.now();
     if (glide.v * dir < 0) glide.v = 0;
-    glide.target = scrollerAt(h.cx, h.cy); glide.t = performance.now();
-    glide.v = Math.max(-2 * far, Math.min(2 * far, glide.v + dir * far));
-    dispatchEvent(new Event('hands:scroll'));
-    caption(dir < 0 ? 'Point up' : 'Swipe down', dir < 0 ? 'Scroll up' : 'Scroll down');
+    if (!glide.v && at - glide.fed >= 150) glide.t = at; // the scroll loop was idle: start its clock here
+    glide.target = a.target; glide.fed = at;
+    glide.want = dir * innerHeight / 1000 * (SCROLL_SLOW + (SCROLL_FAST - SCROLL_SLOW) * a.far ** 3);
+    if (now - a.said >= 2000) {
+      if (a.said < 0) dispatchEvent(new Event('hands:scroll'));
+      a.said = now;
+      caption(dir < 0 ? 'Point up' : 'Thumbs down', dir < 0 ? 'Scrolling up: raise your hand to go faster' : 'Scrolling down: lower your hand to go faster');
+    }
   }
 
   // ---- per-hand state
@@ -224,7 +235,7 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
   function handFor(key) {
     let h = hands.get(key);
     if (!h) {
-      h = { key, isPinch: createPinch(), stanceOf: createStance(), sx: createSmoother(), sy: createSmoother(), px: createSmoother(), py: createSmoother(), gesture: null, stance: null, since: 0, left: {}, pinch: null, grabbed: false, flash: 0, sizes: [], size: 0, pts: [], x: 0, y: 0, cx: 0, cy: 0, seen: 0, born: performance.now() };
+      h = { key, isPinch: createPinch(), stanceOf: createStance(), sx: createSmoother(), sy: createSmoother(), px: createSmoother(), py: createSmoother(), far: createSmoother(1, 0.02), auto: null, gesture: null, stance: null, since: 0, left: {}, pinch: null, grabbed: false, flash: 0, sizes: [], size: 0, pts: [], x: 0, y: 0, cx: 0, cy: 0, seen: 0, born: performance.now() };
       hands.set(key, h);
     }
     return h;
@@ -234,7 +245,7 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
   // A pinch held in about the same place loads a circle round the ring; when the circle closes, it clicks.
   // Letting go, wandering off or starting a drag before then cancels it.
   function startPinch(h, now) {
-    glide.v = 0;
+    glide.v = 0; glide.fed = -Infinity;
     h.pinch = { held: 0, at: now, x0: h.x, y0: h.y, lx: h.x, ly: h.y, moved: false, mode: null, anchor: null, fired: false, off: false, key: keyAt(h) };
   }
   const keyAt = (h) => keyboard.panel.isConnected ? clickableAt(h.x, h.y)?.closest('#hand-keyboard button') ?? null : null;
@@ -261,7 +272,7 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
       h.cx = h.px((h.pts[0].x + h.pts[9].x) / 2, now); h.cy = h.py((h.pts[0].y + h.pts[9].y) / 2, now);
       h.size = pose ? pose.size : 0;
       const pinching = h.isPinch(pose, now), stance = h.stanceOf(pose, now);
-      if (stance !== h.stance) { h.left[h.stance] = was; h.stance = stance; h.since = now; h.grabbed = false; h.pointed = -Infinity; }
+      if (stance !== h.stance) { h.left[h.stance] = was; h.stance = stance; h.since = now; h.grabbed = false; if (h.auto) glide.fed = -Infinity; h.auto = null; }
       h.gesture = pinching ? 'pinch' : stance;
     });
     for (const h of hands.values()) {
@@ -306,14 +317,12 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
     if (pushing && pushReady && live.every((h) => grown(h) >= PUSH)) { pushReady = false; pushAt = now; pushOut(); }
     else if (!pushReady && now - pushAt > 500 && (!pushing || live.every((h) => grown(h) < 1.12))) pushReady = true;
 
-    // point up, swipe down and grab in are one-hand gestures: a second hand that has settled in switches them off
+    // point up, thumbs down and grab in are one-hand gestures: a second hand that has settled in switches them off
     for (const h of live) {
       if (live.some((o) => o !== h && now - o.born > 250)) continue;
       const held = now - h.since;
       const from = (stance) => { const l = h.left[stance]; return l && now - held - l.t <= FLICK ? l : null; };
-      if (held === 0 && h.stance === 'down' && from('up')) swipe(h, 1);
-      // point up: one scroll for each point, and more while it is held
-      if (h.stance === 'point' && !h.pinch && now - h.pointed >= POINT_REPEAT) { h.pointed = now; swipe(h, -1); }
+      if ((h.stance === 'point' || h.stance === 'thumb') && !h.pinch) autoScroll(h, h.stance === 'point' ? -1 : 1, now);
       if (h.stance === 'closed' && !h.grabbed && held >= 150 && !h.pinch) {
         const l = from('up');
         h.grabbed = true;
@@ -322,7 +331,7 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
     }
 
     // hover follows the first hand that is pointing
-    const pointer = live.find((h) => h.stance !== 'down' && h.stance !== 'closed');
+    const pointer = live.find((h) => h.stance !== 'down' && h.stance !== 'closed' && h.stance !== 'thumb');
     setHover(pointer ? clickableAt(pointer.x, pointer.y) : null);
     if (pointer) { const w = overWeb(pointer.x, pointer.y); if (w) w.hoverAt(pointer.x, pointer.y); }
 
@@ -368,7 +377,7 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
     }
     ctx.restore();
     for (const h of live) {
-      if (h.stance === 'down' || h.stance === 'closed') continue;
+      if (h.stance === 'down' || h.stance === 'closed' || h.stance === 'thumb') continue;
       // the ring marks the spot a pinch acts on; while a pinch is held a circle loads round it, and closes on the click
       const load = loading(h, now), flash = Math.max(0, 1 - (now - h.flash) / 350);
       ctx.save();
@@ -386,16 +395,17 @@ export async function createHands({ web, onStop, debug = false, keyboard: shared
     }
   }
 
-  // ---- a swipe scrolls with inertia
+  // ---- scrolling: eases to the speed the held gesture asks for, and glides to a stop when it ends
   function tick(t) {
     if (!alive) return;
     raf = requestAnimationFrame(tick);
-    if (!glide.v) return;
-    // a frame's timestamp can be earlier than the swipe that landed during it
-    const dt = Math.max(0, Math.min(t - glide.t, 50)); glide.t = Math.max(t, glide.t);
+    const held = performance.now() - glide.fed < 150; // the gesture was seen in the last few camera frames
+    if (!glide.v && !held) return;
+    // a frame's timestamp can be earlier than the gesture that landed during it
+    const dt = Math.max(0, Math.min(t - glide.t, 100)); glide.t = Math.max(t, glide.t);
+    if (held) glide.v += (glide.want - glide.v) * (1 - Math.exp(-dt / 140));
+    else { glide.v *= Math.pow(0.8, dt / 16); if (Math.abs(glide.v) < 0.03) glide.v = 0; }
     scrollStep(glide.target, glide.v * dt);
-    glide.v *= Math.pow(0.9, dt / 16);
-    if (Math.abs(glide.v) < 0.03) glide.v = 0;
   }
   raf = requestAnimationFrame(tick);
 
