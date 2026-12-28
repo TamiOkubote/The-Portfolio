@@ -516,6 +516,7 @@ body:not([data-page="intro"]) #opener { display: none; }
 .os .lb-add input::placeholder { color: #8d94a3; }
 .os .lb-add select option { color: #14161e; }
 .os .lb-add [name="a"] { flex: 0 1 82px; }
+.os .lb-add input[name="t"] { flex: 1 1 100%; order: -1; }
 .os .lb-add button { color: #0b0d12; background: var(--acc); border-color: var(--acc); }
 .os .lb-add select, .os .lb-add input, .os .lb-add button, .os .label .lb-import { border-radius: 8px; }
 .os .lb-add select, .os .lb-add input { border-color: var(--gh-line); background: rgba(0,0,0,.25); }
@@ -559,7 +560,7 @@ body:not([data-page="intro"]) #opener { display: none; }
 .ov-obj { position: absolute; z-index: 1; top: 0; right: 0; width: min(76%, 650px); }
 .ov-obj h4 { margin: 0 0 8px; color: #e9edf5; font: 600 12px var(--sans); letter-spacing: .08em; text-align: right; }
 .ov-obj-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
-.ov-tile { min-width: 0; padding: 9px 11px; border: 1px solid rgba(255,255,255,.14); border-radius: 9px; background: rgba(8,10,16,.58); transition: box-shadow .25s; }
+.ov-tile { min-width: 0; padding: 9px 11px; border: 1px solid rgba(255,255,255,.14); border-radius: 9px; background: rgba(8,10,16,.82); backdrop-filter: blur(10px); transition: box-shadow .25s; }
 .ov-tile.is-bumped { animation: ov-bump-glow 2s ease-out; }
 @keyframes ov-bump-glow { 0%, 45% { box-shadow: 0 0 0 1px #e9f26b99, 0 0 24px #e9f26b66; } 100% { box-shadow: 0 0 0 1px #e9f26b00, 0 0 0 #e9f26b00; } }
 .ov-measure { display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
