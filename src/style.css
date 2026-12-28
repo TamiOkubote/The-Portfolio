@@ -555,9 +555,9 @@ body:not([data-page="intro"]) #opener { display: none; }
 .ov-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: end; margin-bottom: 14px; }
 .ov-hero p { margin: 4px 0 14px; max-width: none; font-size: 13px; color: #c9cfdb; }
 .ov-year { margin: 0; font: 400 clamp(54px, 7vw, 92px)/.9 var(--serif); } .ov-year i { font-style: normal; color: var(--acc); }
-.ov-summit { position: relative; min-width: 0; }
+.ov-summit { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ov-mount { display: block; width: 100%; height: auto; max-height: 230px; }
-.ov-obj { position: absolute; z-index: 1; top: 0; right: 0; width: min(76%, 650px); }
+.ov-obj { width: 100%; max-width: 650px; margin-left: auto; }
 .ov-obj h4 { margin: 0 0 8px; color: #e9edf5; font: 600 12px var(--sans); letter-spacing: .08em; text-align: right; }
 .ov-obj-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
 .ov-tile { min-width: 0; padding: 9px 11px; border: 1px solid rgba(255,255,255,.14); border-radius: 9px; background: rgba(8,10,16,.82); backdrop-filter: blur(10px); transition: box-shadow .25s; }
