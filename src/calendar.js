@@ -4,7 +4,7 @@ import { STATUS, readPage, putStrip, stripUrl, dropStrip } from './planner.js';
 // The calendar, laid out as a small desktop: an overview with the goals being worked towards and the year at a glance, a folder for each month, a month grid that tracks today, a clothing-label style page for each day listing
 // what was done, and a summary label for every month that has ended. Entries are kept in this
 // browser's localStorage only.
-const KEY = 'tami-calendar-v1', GOALS = 'tami-goals-v1';
+const KEY = 'tami-calendar-v1', GOALS = 'tami-goals-v1', YEAR = 2027;
 // goals offered when none have been chosen: name and target
 const IDEAS = [['Neetcode problems', 250], ['Hackathons won', 1], ['Hackathons completed', 6]];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -19,6 +19,8 @@ export const KINDS = [
   ['RS', 'Rest', '<path d="M3 8l2 12h14l2-12M3 8c3 3 6-3 9 0s6-3 9 0"/>'],
 ];
 const MADE = ['Made in London', 'Fabriqué à Londres', 'Hergestellt in London', 'Hecho en Londres', 'ロンドン製', '伦敦制造', '런던 제조', 'Сделано в Лондоне'];
+const shown = new Map();
+let shownInitialized = false;
 
 // a magazine cover for each month's folder: [paper, field, accent, ink]
 const COVERS = [
@@ -105,8 +107,8 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   };
   const saveGoals = () => { try { localStorage.setItem(GOALS, JSON.stringify(goals)); } catch { note = 'This browser would not save that change.'; loadGoals(); } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
-  let today = now(), note = '';
-  let view = { y: today.getFullYear(), m: today.getMonth() }, open = null; // open: { day } or { summary: true }
+  let today = now(), note = '', countedMessage = '', menuBump = null, menuTimer = 0, fresh = false, formDay = null; // formDay: the day the shown entry form belongs to
+  let view = { y: Math.max(today.getFullYear(), YEAR), m: today.getFullYear() < YEAR ? 0 : today.getMonth() }, open = null; // open: { day } or { summary: true }
   let stage = 'home'; // the overview, the year's 'folders', or one 'month'
   const todayIso = () => iso(today.getFullYear(), today.getMonth(), today.getDate());
   const ended = (y, m) => y < today.getFullYear() || (y === today.getFullYear() && m < today.getMonth());
@@ -114,6 +116,40 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     const out = [], n = new Date(y, m + 1, 0).getDate();
     for (let d = 1; d <= n; d++) { const list = data[iso(y, m, d)]; if (list && list.length) out.push([d, list]); }
     return out;
+  };
+  const datedEntries = (days, y, m) => days.flatMap(([d, list]) => list.map((entry, order) => ({ ...entry, d: iso(y, m, d), order })));
+  const dateKey = (date) => iso(date.getFullYear(), date.getMonth(), date.getDate());
+  const dateLabel = (date) => `${date.getDate()} ${MONTHS[date.getMonth()].slice(0, 3)}`;
+  const weekInfo = (date) => {
+    const thursday = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+    const year = thursday.getUTCFullYear(), week = Math.ceil(((thursday - Date.UTC(year, 0, 1)) / 86400000 + 1) / 7);
+    return { year, week };
+  };
+  const weekDays = (monday) => Array.from({ length: 7 }, (_, offset) => {
+    const date = new Date(monday); date.setDate(date.getDate() + offset);
+    const id = dateKey(date), list = data[id] || [];
+    return { date, id, list, entries: list.map((entry, order) => ({ ...entry, d: id, order })) };
+  });
+  const brief = (entries) => {
+    if (!entries.length) return 'Nothing logged yet';
+    const dayCount = new Set(entries.map((entry) => entry.d)).size;
+    const parts = [`${entries.length} ${entries.length === 1 ? 'thing' : 'things'} on ${dayCount} ${dayCount === 1 ? 'day' : 'days'}`];
+    const kinds = new Map();
+    entries.forEach((entry) => { if (KINDS[entry.k]) kinds.set(entry.k, (kinds.get(entry.k) || 0) + 1); });
+    const kindMix = [...kinds].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 2).map(([k, count]) => `${KINDS[k][1]} (${count})`);
+    if (kindMix.length) parts.push(`mostly ${kindMix.join(' and ')}`);
+    const gains = new Map();
+    entries.forEach((entry) => {
+      if (entry.g) gains.set(entry.g, (gains.get(entry.g) || 0) + Math.max(1, Math.floor(+entry.a || 1)));
+    });
+    if (gains.size) parts.push([...gains].sort((a, b) => b[1] - a[1]).map(([goal, count]) => `+${count} ${esc(goal)}`).join(', '));
+    const highlights = entries.slice().sort((a, b) => b.d.localeCompare(a.d) || b.order - a.order).slice(0, 2).map((entry) => {
+      const text = String(entry.t || name(entry)), short = text.length > 36 ? `${text.slice(0, 36)}…` : text;
+      return `“${entry.t ? show({ ...entry, t: short }) : esc(short)}”`;
+    });
+    if (highlights.length) parts.push(highlights.join(', '));
+    return parts.join(' · ');
   };
 
   function goalForm(g, i) {
@@ -135,23 +171,52 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   }
   function overview() {
     const { y } = view, all = goals.length ? goals.reduce((a, g) => a + share(g), 0) / goals.length : 0;
+    const met = goals.filter((g) => g.c >= g.t).length;
+    const objectiveTiles = goals.map((g) => {
+      const previous = shown.get(g.n) ?? 0, bumped = shownInitialized && g.c > previous, from = bumped ? previous : g.c;
+      shown.set(g.n, g.c);
+      const last = g.last;
+      const on = last ? (() => {
+        const [ly, lm, ld] = last.d.split('-').map(Number);
+        const fullText = String(last.t || ''), text = fullText.slice(0, 40);
+        return `<p class="ov-last">+${last.a} on ${ld} ${MONTHS[lm - 1].slice(0, 3)}${text ? ` · ${esc(text)}${fullText.length > 40 ? '…' : ''}` : ''}</p>`;
+      })() : '';
+      return `<article class="ov-tile${g.c >= g.t ? ' is-met' : ''}${bumped ? ' is-bumped' : ''}"${bumped ? ` data-from="${from}" data-to="${g.c}" data-diff="${g.c - from}"` : ''}>
+        <div class="ov-measure"><b class="ov-count">${from}</b><span>/${g.t}</span>${bumped ? `<i>+${g.c - from}</i>` : ''}</div>
+        <p class="ov-name">${esc(g.n)}</p><div class="goal-bar"><i style="width:${(share(g) * 100).toFixed(1)}%"></i></div>
+        ${g.c >= g.t ? '<p class="ov-state">Completed</p>' : ''}${on}
+      </article>`;
+    }).join('');
+    shownInitialized = true;
+    const objectives = goals.length
+      ? `<div class="ov-obj"><h4>Objectives · ${met} of ${goals.length} completed</h4><div class="ov-obj-list">${objectiveTiles}</div></div>`
+      : '<div class="ov-obj ov-obj-empty"><p>No objectives yet</p><button type="button" data-goal-new>+ Add an objective</button></div>';
+    const monthData = MONTHS.map((name, m) => {
+      const days = monthEntries(y, m), entries = datedEntries(days, y, m);
+      return { name, m, days, entries, count: entries.length };
+    });
+    const yearEntries = monthData.flatMap((month) => month.entries);
+    const active = monthData.reduce((count, month) => count + month.days.length, 0);
+    const busiest = monthData.reduce((best, month) => month.count > best.count ? month : best, { count: 0 });
+    const yearSummary = `${y} so far: ${brief(yearEntries)}${yearEntries.length ? ` · Busiest month: ${busiest.name} (${busiest.count})` : ''}`;
     // one block a month, each laid out as a calendar: weekdays across, Monday first
-    let logged = 0, active = 0, rows = '';
-    MONTHS.forEach((name, m) => {
+    let rows = '';
+    monthData.forEach(({ name, m, count }) => {
       const n = new Date(y, m + 1, 0).getDate(), first = (new Date(y, m, 1).getDay() + 6) % 7;
-      let cells = '<span></span>'.repeat(first), count = 0;
+      let cells = '<span></span>'.repeat(first);
       for (let d = 1; d <= n; d++) {
         const id = iso(y, m, d), list = data[id] || [], ahead = id > todayIso();
-        if (list.length) { count += list.length; active++; }
         cells += `<button type="button" class="yr-d${id === todayIso() ? ' is-today' : ''}" data-day="${id}" data-heat="${ahead && !list.length ? 'ahead' : heat(list)}" title="${d} ${name}: ${list.length ? `${list.length} logged` : ahead ? 'not yet' : 'nothing'}" aria-label="${d} ${name} ${y}, ${list.length} ${list.length === 1 ? 'entry' : 'entries'}"></button>`;
       }
-      logged += count;
       rows += `<section class="yr-mo${y === today.getFullYear() && m === today.getMonth() ? ' is-now' : ''}"><button type="button" class="yr-m" data-folder="${m}" aria-label="Open ${name} ${y}">${name}<span>${count || ''}</span></button><div class="yr-days">${cells}</div></section>`;
     });
-    return goalsWin() + win(`${y} · Year at a glance`, `<div class="ov-hero"><div><h3 class="ov-year">${y}<i>.</i></h3><p>${logged} ${logged === 1 ? 'thing' : 'things'} logged on ${active} ${active === 1 ? 'day' : 'days'}</p>
-        <div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav" data-go="0">Today</button><button type="button" class="cal-nav" data-folders>Months</button></div></div>${mountain(all)}</div>
+    const future = (m) => y > today.getFullYear() || (y === today.getFullYear() && m > today.getMonth());
+    const monthRows = monthData.map(({ name, m, entries, count }) => `<button type="button" class="os-sum-row" data-month="${m}"><b>${name}</b><span>${future(m) && !count ? 'Not yet begun' : brief(entries)}</span></button>`).join('');
+    return goalsWin() + win(`${y} · Year at a glance`, `<div class="ov-hero"><div><h3 class="ov-year">${y}<i>.</i></h3><p>${yearEntries.length} ${yearEntries.length === 1 ? 'thing' : 'things'} logged on ${active} ${active === 1 ? 'day' : 'days'}</p><p class="ov-sum">${yearSummary}</p>
+        <div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav" data-go="0">Today</button><button type="button" class="cal-nav" data-folders>Months</button></div></div><div class="ov-summit">${objectives}${mountain(all)}</div></div>
       <div class="yr">${rows}</div>
-      <p class="cal-key" aria-hidden="true">Less${HEAT.map((t, i) => `<i data-heat="${i}" title="${t}"></i>`).join('')}More</p>`, 'os-year');
+      <p class="cal-key" aria-hidden="true">Less${HEAT.map((t, i) => `<i data-heat="${i}" title="${t}"></i>`).join('')}More</p>`, 'os-year')
+      + win(`${y} · Month by month`, `<div class="os-sum-list">${monthRows}</div>`, 'os-sum');
   }
 
   function folders() {
@@ -177,18 +242,34 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const cls = ['cal-day', id === todayIso() ? 'is-today' : '', open && open.day === id ? 'is-open' : ''].join(' ');
       cells += `<button type="button" class="${cls}" data-day="${id}" data-heat="${ahead && !count ? 'ahead' : hot}" title="${count ? `${count} ${count === 1 ? 'thing' : 'things'}` : ahead ? 'Not yet' : 'Nothing'} on ${d} ${MONTHS[m]}" aria-label="${d} ${MONTHS[m]} ${y}${id === todayIso() ? ', today' : ''}, ${count} ${count === 1 ? 'entry' : 'entries'}">${d}</button>`;
     }
-    const done = ended(y, m), next = new Date(y, m + 1, 1), days = monthEntries(y, m), total = days.reduce((a, [, l]) => a + l.length, 0);
+    const done = ended(y, m), current = y === today.getFullYear() && m === today.getMonth(), next = new Date(y, m + 1, 1);
+    const days = monthEntries(y, m), entries = datedEntries(days, y, m), total = entries.length;
     const feed = days.slice().reverse().map(([d, l]) => `<li><button type="button" data-day="${iso(y, m, d)}"><i data-heat="${heat(l)}"></i>${d} ${MONTHS[m].slice(0, 3)}<span>${l.length} ${l.length === 1 ? 'thing' : 'things'}</span></button><ul>${l.map((e) => `<li><span>${mark(e)}${KINDS[e.k][1]}</span>${show(e)}</li>`).join('')}</ul></li>`).join('');
+    const firstMonday = new Date(y, m, 1);
+    firstMonday.setDate(firstMonday.getDate() - ((firstMonday.getDay() + 6) % 7));
+    const lastDay = new Date(y, m + 1, 0), weeks = [];
+    for (let monday = new Date(firstMonday); monday <= lastDay; monday.setDate(monday.getDate() + 7)) {
+      const start = new Date(monday), end = new Date(start); end.setDate(end.getDate() + 6);
+      const daysOfWeek = weekDays(start), weekEntries = daysOfWeek.flatMap((day) => day.entries), { week } = weekInfo(start);
+      const futureWeek = start > new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const summary = weekEntries.length ? brief(weekEntries) : futureWeek ? 'Not yet begun' : brief(weekEntries);
+      const range = `${dateLabel(start)}–${dateLabel(end)}`;
+      weeks.push(`<button type="button" class="cal-week-row${open && open.week === dateKey(start) ? ' is-active' : ''}" data-week="${dateKey(start)}"><b>Week ${pad(week)} · ${range}</b><span>${summary}</span></button>`);
+    }
+    const summaryName = current ? `${MONTHS[m]} so far` : `${MONTHS[m]} summary`;
+    const summaryNote = done ? `Everything logged in ${MONTHS[m]}, in one label.` : current ? `Everything logged in ${MONTHS[m]} so far.` : `Opens on 1 ${MONTHS[next.getMonth()]}, once ${MONTHS[m]} has ended.`;
     return `<div class="cal-month">
       <div class="cal-bar"><button type="button" class="cal-nav" data-folders>← All months</button><button type="button" class="cal-nav" data-go="-1" aria-label="Previous month">←</button><button type="button" class="cal-nav" data-go="1" aria-label="Next month">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button><button type="button" class="cal-nav" data-import>Import planner page</button></div>
       <h3>${total} ${total === 1 ? 'thing' : 'things'} logged in ${MONTHS[m]} ${y}</h3>
+      <p class="cal-brief">${brief(entries)}</p>
       <div class="cal-card">
         <div class="cal-grid">${cells}</div>
         <p class="cal-key" aria-hidden="true">Less${HEAT.map((t, i) => `<i data-heat="${i}" title="${t}"></i>`).join('')}More</p>
       </div>
+      <h3>Weeks</h3><div class="cal-weeks">${weeks.join('')}</div>
       <h3>Activity</h3>
       ${feed ? `<ol class="cal-feed">${feed}</ol>` : `<p class="cal-none">Nothing logged in ${MONTHS[m]} yet. Pick a day to add what you did.</p>`}
-      <div class="cal-foot"><button type="button" class="${open && open.summary ? 'is-active' : ''}" data-summary ${done ? '' : 'disabled'}>${MONTHS[m]} summary</button><p>${done ? `Everything logged in ${MONTHS[m]}, in one label.` : `Opens on 1 ${MONTHS[next.getMonth()]}, once ${MONTHS[m]} has ended.`}</p></div>
+      <div class="cal-foot"><button type="button" class="${open && open.summary ? 'is-active' : ''}" data-summary ${done || current ? '' : 'disabled'}>${summaryName}</button><p>${summaryNote}</p></div>
     </div>`;
   }
 
@@ -208,7 +289,8 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     return `<article class="label" aria-label="${d} ${MONTHS[m - 1]} ${y}">
       ${head(`TO-${y}-${pad(m)}${pad(d)}<br />${DAYS[(date.getDay() + 6) % 7].toUpperCase()}${pad(list.length)}-`, [...MADE.slice(0, 6), `${d} ${MONTHS[m - 1]} ${y}${id === todayIso() ? ' · Today' : ''}`])}
       ${list.length ? rows : '<p class="lb-empty">Nothing logged for this day yet.</p>'}
-      <form class="lb-add"><select name="k" aria-label="Kind">${KINDS.map(([c, n], k) => `<option value="${k}">${c} ${n}</option>`).join('')}</select><input name="t" type="text" maxlength="140" placeholder="What did you do?" aria-label="What you did" autocomplete="off" required /><button type="submit">Add</button></form>
+      <form class="lb-add"><select name="k" aria-label="Kind">${KINDS.map(([c, n], k) => `<option value="${k}">${c} ${n}</option>`).join('')}</select><input name="t" type="text" maxlength="140" placeholder="What did you do?" aria-label="What you did" autocomplete="off" required /><select name="g" aria-label="Counts towards"${goals.length ? '' : ' hidden'}><option value="">No objective</option>${goals.map((g) => `<option value="${esc(g.n)}">${esc(g.n)}</option>`).join('')}</select><input name="a" type="number" min="1" max="999" step="1" value="1" aria-label="How many"${goals.length ? '' : ' hidden'} disabled /><button type="submit">Add</button></form>
+      ${countedMessage ? `<p class="lb-counted">${esc(countedMessage)}</p>` : ''}
       <button type="button" class="lb-import" data-import>Import a planner page</button>
       ${note ? `<p class="lb-empty" role="alert">${note}</p>` : ''}
       ${care(new Set(list.map((e) => e.k)))}
@@ -218,9 +300,10 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
 
   function summaryLabel() {
     const { y, m } = view, days = monthEntries(y, m), all = days.flatMap(([, l]) => l), total = all.length;
+    const current = y === today.getFullYear() && m === today.getMonth();
     const mix = KINDS.map(([c, n], k) => [c, n, all.filter((e) => e.k === k).length]).filter((r) => r[2]).sort((a, b) => b[2] - a[2]);
     return `<article class="label" aria-label="${MONTHS[m]} ${y} summary">
-      ${head(`TO-${y}-${pad(m + 1)}SUM<br />D${pad(days.length)}-N${pad(total)}-`, [...MADE.slice(0, 6), `${MONTHS[m]} ${y} · Monthly summary`])}
+      ${head(`TO-${y}-${pad(m + 1)}SUM<br />D${pad(days.length)}-N${pad(total)}-`, [...MADE.slice(0, 6), `${MONTHS[m]} ${y} · ${current ? 'Month so far' : 'Monthly summary'}`])}
       ${total ? `<p class="lb-stat">${total} ${total === 1 ? 'thing' : 'things'} done on ${days.length} of ${new Date(y, m + 1, 0).getDate()} days</p>
       ${tally(all) ? `<p>${tally(all)}</p>` : ''}
       <ul class="lb-mix">${mix.map(([c, n, v]) => `<li><span>${c}</span><span>${Math.round(v / total * 100)}%</span><span>${n} (${v})</span></li>`).join('')}</ul>
@@ -231,20 +314,69 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     </article>`;
   }
 
+  function weekLabel(id) {
+    const [y, m, d] = id.split('-').map(Number), monday = new Date(y, m - 1, d), days = weekDays(monday);
+    const entries = days.flatMap((day) => day.entries), active = days.filter((day) => day.list.length), info = weekInfo(monday);
+    const sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6);
+    const range = `${dateLabel(monday)}–${dateLabel(sunday)}`;
+    const lists = days.filter((day) => day.list.length).map(({ date, list }) => `<h4>${pad(date.getDate())} ${MONTHS[date.getMonth()].slice(0, 3).toUpperCase()}</h4><ol class="lb-list">${list.map((entry, i) => `<li><span>${pad(i + 1)}</span><span>${KINDS[entry.k][0]}</span><span>${mark(entry)}${show(entry)}</span></li>`).join('')}</ol>`).join('');
+    return `<article class="label" aria-label="Week ${pad(info.week)} ${range} weekly summary">
+      ${head(`TO-${info.year}-W${pad(info.week)}SUM<br />D${pad(active.length)}-N${pad(entries.length)}-`, [...MADE.slice(0, 6), `Week ${pad(info.week)} · ${range} · Weekly summary`])}
+      ${entries.length ? `<p class="cal-brief">${brief(entries)}</p>${lists}` : '<p class="lb-empty">Nothing was logged this week.</p>'}
+      ${care(new Set(entries.map((entry) => entry.k)))}
+      ${foot()}
+    </article>`;
+  }
+
   function render(focus) {
     const kind = root.querySelector('.lb-add select')?.value; // the chosen kind outlives a redraw
+    const stale = fresh || formDay !== (open && open.day); // a draft stays with its own day
+    const draftInput = root.querySelector('.lb-add input[name="t"]');
+    const draft = stale ? '' : draftInput?.value || '';
+    const draftFocused = document.activeElement === draftInput;
+    const objective = stale ? '' : root.querySelector('.lb-add select[name="g"]')?.value || '';
+    const amount = stale ? '1' : root.querySelector('.lb-add input[name="a"]')?.value || '1';
+    const objectiveTouched = !stale && root.querySelector('.lb-add')?.dataset.goalTouched === '1';
+    fresh = false; formDay = open && open.day;
     root.dataset.stage = stage;
-    const side = stage !== 'month' ? '' : open ? (open.summary ? summaryLabel() : dayLabel(open.day)) : '<p class="cal-hint">Pick a day to see its label and add what you did.</p>';
+    const side = stage !== 'month' ? '' : open ? (open.summary ? summaryLabel() : open.week ? weekLabel(open.week) : dayLabel(open.day)) : '<p class="cal-hint">Pick a day to see its label and add what you did.</p>';
     const [, om, od] = open && open.day ? open.day.split('-').map(Number) : [];
+    const [wy, wm, wd] = open && open.week ? open.week.split('-').map(Number) : [];
+    const paneTitle = open && open.day ? `Day · ${od} ${MONTHS[om - 1]}` : open && open.week
+      ? `Week ${pad(weekInfo(new Date(wy, wm - 1, wd)).week)}`
+      : open && open.summary ? 'Summary' : 'Day';
     const desk = stage === 'home' ? overview() : stage === 'folders' ? win(`Months · ${view.y}`, folders(), 'os-files')
-      : win(`${MONTHS[view.m]} ${view.y}`, grid(), 'os-month') + win(open && open.day ? `Day · ${od} ${MONTHS[om - 1]}` : open ? 'Summary' : 'Day', `<div class="cal-side">${side}</div>`, 'os-day');
+      : win(`${MONTHS[view.m]} ${view.y}`, grid(), 'os-month') + win(paneTitle, `<div class="cal-side">${side}</div>`, 'os-day');
     const app = (attr, name, on, path) => `<button type="button" ${attr} class="${on ? 'is-on' : ''}" title="${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><span>${name}</span></button>`;
-    root.innerHTML = `<div class="os"><div class="os-menu"><b>Tami OS</b><span>Calendar</span><span class="os-date">${DAYS[(today.getDay() + 6) % 7]} ${today.getDate()} ${MONTHS[today.getMonth()].slice(0, 3)} ${today.getFullYear()}</span></div>
+    const met = goals.filter((g) => g.c >= g.t).length;
+    const bump = menuBump && menuBump.until > Date.now() ? `<span class="os-obj-bump">+${menuBump.a} ${esc(menuBump.n)} → ${menuBump.c}/${menuBump.t}</span>` : '';
+    root.innerHTML = `<div class="os"><div class="os-menu"><b>Tami OS</b><span>Calendar</span><span class="os-obj">Objectives ${met}/${goals.length}</span>${bump}<span class="os-date">${DAYS[(today.getDay() + 6) % 7]} ${today.getDate()} ${MONTHS[today.getMonth()].slice(0, 3)} ${today.getFullYear()}</span></div>
       <div class="os-desk" data-stage="${stage}">${desk}</div>
       <nav class="os-dock" aria-label="Calendar views">${app('data-home', 'Overview', stage === 'home', '<path d="M3 20l6-10 4 6 3-4 5 8z"/><circle cx="17" cy="6" r="2"/>')}${app('data-folders', 'Months', stage === 'folders', '<path d="M3 6h6l2 3h10v10H3z"/>')}${app('data-go="0"', 'Today', stage === 'month', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>')}${app('data-import', 'Import', false, '<path d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"/>')}</nav></div>`;
-    note = '';
-    const sel = root.querySelector('.lb-add select'); if (sel && kind) sel.value = kind;
+    note = ''; countedMessage = '';
+    const sel = root.querySelector('.lb-add select[name="k"]'); if (sel && kind) sel.value = kind;
+    const nextDraftInput = root.querySelector('.lb-add input[name="t"]');
+    if (nextDraftInput) nextDraftInput.value = draft;
+    const objectiveSelect = root.querySelector('.lb-add select[name="g"]'), amountInput = root.querySelector('.lb-add input[name="a"]');
+    if (objectiveSelect) { objectiveSelect.value = objective; amountInput.value = amount; amountInput.disabled = !objectiveSelect.value; root.querySelector('.lb-add').dataset.goalTouched = objectiveTouched ? '1' : ''; }
+    if (root.querySelector('.ov-obj-list')) {
+      root.querySelectorAll('.ov-tile.is-bumped').forEach((tile) => {
+        const count = tile.querySelector('.ov-count'), from = +tile.dataset.from, to = +tile.dataset.to, start = performance.now();
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) { count.textContent = to; return; }
+        const tick = (now) => {
+          const progress = Math.min(1, (now - start) / 700), eased = 1 - (1 - progress) ** 3;
+          count.textContent = Math.round(from + (to - from) * eased);
+          if (progress < 1) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+    }
+    if (bump && !menuTimer) menuTimer = setTimeout(() => { menuBump = null; root.querySelector('.os-obj-bump')?.remove(); menuTimer = 0; }, Math.max(0, menuBump.until - Date.now()));
     if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
+    else if (draftFocused && nextDraftInput) {
+      nextDraftInput.focus({ preventScroll: true });
+      nextDraftInput.setSelectionRange(draft.length, draft.length);
+    }
     root.querySelectorAll('img[data-strip]').forEach(async (im) => {
       const u = await stripUrl(im.dataset.strip).catch(() => null);
       if (u) im.src = u; else im.replaceWith('Handwritten task (its photo is not in this browser)');
@@ -353,6 +485,27 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     $('.ci-file input').focus({ preventScroll: true });
   }
 
+  root.addEventListener('input', (e) => {
+    if (!e.target.matches('.lb-add input[name="t"]')) return;
+    const form = e.target.form, select = form.elements.g;
+    if (form.dataset.goalTouched === '1') return;
+    loadGoals();
+    const text = e.target.value.toLowerCase();
+    const match = goals.find((g) => {
+      const word = g.n.split(/\s+/).map((part) => part.replace(/[^\p{L}]/gu, '')).find((part) => part.length >= 4)?.toLowerCase().replace(/s$/, '');
+      return word && new RegExp(`(^|[^\\p{L}\\p{N}])${word}`, 'u').test(text);
+    });
+    const next = match ? match.n : '';
+    if (select.value !== next) form.elements.a.value = '1';
+    select.value = next;
+    form.elements.a.disabled = !select.value;
+  });
+  root.addEventListener('change', (e) => {
+    if (e.target.matches('.lb-add select[name="g"]')) {
+      e.target.form.dataset.goalTouched = '1';
+      e.target.form.elements.a.disabled = !e.target.value;
+    }
+  });
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || !root.contains(b)) return;
     if (b.dataset.go !== undefined) {
@@ -371,16 +524,27 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const at = whereIs(was, i);
       let focus = '[data-goal-new]';
       if (b.dataset.goalIdea) { if (!goals.some((g) => g.n === b.dataset.goalIdea)) goals.push({ n: b.dataset.goalIdea, c: 0, t: +b.dataset.t }); }
-      else if (at >= 0 && b.dataset.goalDel) goals.splice(at, 1);
+      else if (at >= 0 && b.dataset.goalDel) {
+        const removed = goals[at].n;
+        goals.splice(at, 1);
+        load();
+        Object.values(data).forEach((entries) => {
+          if (Array.isArray(entries)) entries.forEach((entry) => {
+            if (entry && entry.g === removed) { delete entry.g; delete entry.a; }
+          });
+        });
+        save();
+      }
       else if (at >= 0) { goals[at].c = Math.max(0, goals[at].c + +b.dataset.goalStep); focus = `[data-goal-step="${goals[at].c ? b.dataset.goalStep : 1}"][data-i="${at}"]`; }
       editing = null; saveGoals(); render(focus);
     }
     else if (b.dataset.year) { view = { y: view.y + +b.dataset.year, m: view.m }; render(`[data-year="${b.dataset.year}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
-    else if (b.dataset.folder) {
-      view = { y: view.y, m: +b.dataset.folder }; open = null; stage = 'month';
+    else if (b.dataset.folder !== undefined || b.dataset.month !== undefined) {
+      view = { y: view.y, m: +(b.dataset.month ?? b.dataset.folder) }; open = null; stage = 'month';
       render('.cal-bar [data-folders]');
       reveal(root.querySelectorAll('.cal-bar, .cal-day, .cal-feed > li, .cal-foot, .cal-side'), { y: 12, duration: 0.35, stagger: 0.012 });
     } else if ('folders' in b.dataset) { stage = 'folders'; open = null; render(`[data-folder="${view.m}"]`); reveal(root.querySelectorAll('.folder'), { stagger: 0.03 }); }
+    else if (b.dataset.week) { open = { week: b.dataset.week }; render(`[data-week="${b.dataset.week}"]`); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
     else if (b.dataset.day && stage !== 'month') {
       const [y, m] = b.dataset.day.split('-').map(Number);
       view = { y, m: m - 1 }; open = { day: b.dataset.day }; stage = 'month';
@@ -392,9 +556,17 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     else if ('summary' in b.dataset) { open = { summary: true }; render('[data-summary]'); reveal(root.querySelectorAll('.label'), { y: 14, duration: 0.4 }); }
     else if (b.dataset.del !== undefined && open && open.day) {
       const gone = data[open.day][+b.dataset.del];
-      load();
-      const list = data[open.day] || [], at = list.findIndex((x) => gone && x.t === gone.t && x.k === gone.k && x.i === gone.i && x.s === gone.s);
-      if (at >= 0) { list.splice(at, 1); if (gone.i) dropStrip(gone.i); }
+      load(); loadGoals();
+      const list = data[open.day] || [], at = list.findIndex((x) => gone && x.t === gone.t && x.k === gone.k && x.i === gone.i && x.s === gone.s && x.g === gone.g && x.a === gone.a);
+      if (at >= 0) {
+        list.splice(at, 1);
+        if (gone.i) dropStrip(gone.i);
+        if (gone.g) {
+          const goal = goals.find((g) => g.n === gone.g);
+          if (goal) goal.c = Math.max(0, goal.c - (gone.a || 1));
+          saveGoals();
+        }
+      }
       if (!list.length) delete data[open.day];
       save(); render('.lb-add input');
     }
@@ -407,16 +579,43 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const was = i === 'new' ? null : goals[+i];
       loadGoals();
       const at = whereIs(was, +i);
-      if (at >= 0) goals[at] = { n, c: c === was.c ? goals[at].c : c, t }; else goals.push({ n, c, t }); // a count left alone keeps what another tab made it
+      if (goals.some((g, index) => index !== at && g.n.toLowerCase() === n.toLowerCase())) {
+        const field = e.target.elements.n; // the form stays as typed, so no redraw can move the draft
+        field.setCustomValidity(`You already have an objective called ${n}`);
+        field.reportValidity();
+        field.addEventListener('input', () => field.setCustomValidity(''), { once: true });
+        return;
+      }
+      if (at >= 0) {
+        const oldName = goals[at].n;
+        if (oldName !== n) {
+          load();
+          Object.values(data).forEach((entries) => {
+            if (Array.isArray(entries)) entries.forEach((entry) => { if (entry && entry.g === oldName) entry.g = n; });
+          });
+          save();
+        }
+        goals[at] = { ...goals[at], n, c: c === was.c ? goals[at].c : c, t }; // a count left alone keeps what another tab made it
+      } else goals.push({ n, c, t });
       editing = null; saveGoals(); render(at >= 0 ? `[data-goal-edit="${at}"]` : '[data-goal-new]');
       return;
     }
     if (!open || !open.day) return;
     const f = new FormData(e.target), t = String(f.get('t')).trim(), k = +f.get('k');
     if (!t) return;
-    load();
-    (data[open.day] ||= []).push({ t, k });
-    save(); render('.lb-add input');
+    load(); loadGoals();
+    const entry = { t, k }, goalName = String(f.get('g') || ''), goal = goals.find((g) => g.n === goalName);
+    if (goal) {
+      const a = Math.min(999, Math.max(1, Math.floor(+f.get('a') || 1)));
+      entry.g = goal.n; entry.a = a;
+      goal.c = (+goal.c || 0) + a; goal.last = { d: open.day, a, t };
+      countedMessage = `Counted towards ${goal.n}: ${goal.c}/${goal.t}`;
+      menuBump = { a, n: goal.n, c: goal.c, t: goal.t, until: Date.now() + 4000 };
+      clearTimeout(menuTimer); menuTimer = 0;
+      saveGoals();
+    }
+    (data[open.day] ||= []).push(entry);
+    save(); fresh = true; render('.lb-add input[name="t"]');
   });
 
   // keep "today" right when the date changes while the page is open
@@ -424,7 +623,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   setInterval(roll, 30000);
   document.addEventListener('visibilitychange', roll);
   addEventListener('storage', (e) => { if (e.key === GOALS && editing === null) { loadGoals(); render(); } });
-  addEventListener('storage', (e) => { if (e.key === KEY && !root.querySelector('.lb-add input')?.value) { load(); render(); } });
+  addEventListener('storage', (e) => { if (e.key === KEY) { load(); render(); } });
 
   render();
 }

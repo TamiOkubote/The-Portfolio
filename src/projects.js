@@ -48,7 +48,7 @@ export function createProjects(root) {
   root.innerHTML = SHOWCASE.map(([id, file, when, span, shows, link, stages]) => {
     const n = NODES.find((x) => x.id === id);
     return `<article class="project">
-      <p class="project-when"><b>${when}</b><span>${span}</span></p>
+      <p class="project-when"><b>${when}</b><span>${span}</span><em class="project-locked">Locked · keep scrolling</em></p>
       <div class="project-main">
         <div class="frame">
           <div class="chrome"><i></i><i></i><i></i><span>${n.title} · demo</span></div>
@@ -73,11 +73,55 @@ export function createProjects(root) {
       </li>`).join('')}</ol>
     </article>`;
   }).join('');
-  // older projects emerge as the page is scrolled down to them
-  const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
-    if (e.isIntersecting) { e.target.classList.add('is-in'); seen.unobserve(e.target); }
-  }), { rootMargin: '0px 0px -12% 0px' });
-  root.querySelectorAll('.project').forEach((el) => seen.observe(el));
+  const items = [...root.querySelectorAll('.project, .project-text ul li, .stages li')];
+  const queued = new Set(), queue = [];
+  // keyboard and screen-reader users reach a locked project by focus, which unlocks it at once
+  root.addEventListener('focusin', (e) => {
+    const project = e.target.closest('.project:not(.is-lit)');
+    if (project) [project, ...project.querySelectorAll('.project-text ul li, .stages li')].forEach((el) => el.classList.add('is-lit'));
+  });
+  const section = root.closest('#projects');
+  let maxFill = 0, timer = 0, frame = 0;
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('print').matches;
+  const lightNext = () => {
+    timer = 0;
+    const item = queue.shift();
+    if (!item) return;
+    queued.delete(item);
+    item.classList.add('is-lit');
+    if (queue.length) timer = setTimeout(lightNext, 130);
+  };
+  const update = () => {
+    frame = 0;
+    if (section.hidden) return;
+    if (reduced()) {
+      clearTimeout(timer); timer = 0; queue.length = 0; queued.clear();
+      items.forEach((item) => item.classList.add('is-lit'));
+      root.style.setProperty('--fill', `${root.offsetHeight}px`);
+      maxFill = root.offsetHeight;
+      return;
+    }
+    const readingLine = innerHeight * 0.72;
+    const list = root.getBoundingClientRect();
+    const atBottom = scrollY + innerHeight >= document.documentElement.scrollHeight - 2 || list.bottom <= readingLine;
+    const line = atBottom ? Infinity : readingLine;
+    maxFill = Math.max(maxFill, atBottom ? root.offsetHeight : Math.max(0, Math.min(root.offsetHeight, line - list.top)));
+    root.style.setProperty('--fill', `${maxFill}px`);
+    items.forEach((item) => {
+      if (!item.classList.contains('is-lit') && !queued.has(item) && item.getBoundingClientRect().top <= line) {
+        queued.add(item); queue.push(item);
+      }
+    });
+    if (!timer && queue.length) lightNext();
+  };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+  addEventListener('scroll', schedule, { passive: true });
+  addEventListener('resize', schedule, { passive: true });
+  addEventListener('hashchange', () => setTimeout(schedule, 700));
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', schedule);
+  matchMedia('print').addEventListener('change', schedule);
+  addEventListener('beforeprint', schedule);
+  schedule();
   // one video at a time, and none left playing on a page that was left
   const videos = [...root.querySelectorAll('video')];
   // the video's own controls cannot be pressed with hand control, so each card has a button too
