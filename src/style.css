@@ -559,7 +559,7 @@ body:not([data-page="intro"]) #opener { display: none; }
 .goal-form input { min-height: 28px; padding: 0 8px; font: 13px var(--sans); color: #fff; background: rgba(0,0,0,.3); border: 1px solid var(--gh-line); border-radius: 7px; }
 .goal-form input[name="n"] { flex: 1 1 180px; min-width: 0; } .goal-form input[type="number"] { width: 74px; }
 /* the year at a glance */
-.ov-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: end; margin-bottom: 14px; }
+.ov-hero { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: 16px; align-items: end; margin-bottom: 14px; }
 .ov-hero p { margin: 4px 0 14px; max-width: none; font-size: 13px; color: #c9cfdb; }
 .ov-hero .ov-sum { font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .ov-year { margin: 0; font: 400 clamp(54px, 7vw, 92px)/.9 var(--serif); } .ov-year i { font-style: normal; color: var(--acc); }
