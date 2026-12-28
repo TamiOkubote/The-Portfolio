@@ -74,6 +74,7 @@ export function createProjects(root) {
     </article>`;
   }).join('');
   const items = [...root.querySelectorAll('.project, .project-text ul li, .stages li')];
+  root.querySelectorAll('.project:not(.is-lit)').forEach((project) => project.setAttribute('inert', ''));
   const queued = new Set(), queue = [];
   const section = root.closest('#projects');
   let maxFill = 0, timer = 0, frame = 0;
@@ -84,6 +85,7 @@ export function createProjects(root) {
     if (!item) return;
     queued.delete(item);
     item.classList.add('is-lit');
+    if (item.matches('.project')) item.removeAttribute('inert');
     if (queue.length) timer = setTimeout(lightNext, 130);
   };
   const update = () => {
@@ -92,6 +94,7 @@ export function createProjects(root) {
     if (reduced()) {
       clearTimeout(timer); timer = 0; queue.length = 0; queued.clear();
       items.forEach((item) => item.classList.add('is-lit'));
+      root.querySelectorAll('.project').forEach((project) => project.removeAttribute('inert'));
       root.style.setProperty('--fill', `${root.offsetHeight}px`);
       maxFill = root.offsetHeight;
       return;
