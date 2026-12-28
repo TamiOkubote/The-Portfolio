@@ -480,7 +480,22 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const was = i === 'new' ? null : goals[+i];
       loadGoals();
       const at = whereIs(was, +i);
-      if (at >= 0) goals[at] = { ...goals[at], n, c: c === was.c ? goals[at].c : c, t }; else goals.push({ n, c, t }); // a count left alone keeps what another tab made it
+      if (goals.some((g, index) => index !== at && g.n.toLowerCase() === n.toLowerCase())) {
+        note = `You already have an objective called ${esc(n)}`;
+        render('.goal-form input[name="n"]');
+        return;
+      }
+      if (at >= 0) {
+        const oldName = goals[at].n;
+        if (oldName !== n) {
+          load();
+          Object.values(data).forEach((entries) => {
+            if (Array.isArray(entries)) entries.forEach((entry) => { if (entry && entry.g === oldName) entry.g = n; });
+          });
+          save();
+        }
+        goals[at] = { ...goals[at], n, c: c === was.c ? goals[at].c : c, t }; // a count left alone keeps what another tab made it
+      } else goals.push({ n, c, t });
       editing = null; saveGoals(); render(at >= 0 ? `[data-goal-edit="${at}"]` : '[data-goal-new]');
       return;
     }
