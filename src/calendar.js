@@ -107,7 +107,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   };
   const saveGoals = () => { try { localStorage.setItem(GOALS, JSON.stringify(goals)); } catch { note = 'This browser would not save that change.'; loadGoals(); } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
-  let today = now(), note = '', countedMessage = '', menuBump = null, menuTimer = 0, fresh = false;
+  let today = now(), note = '', countedMessage = '', menuBump = null, menuTimer = 0, fresh = false, formDay = null; // formDay: the day the shown entry form belongs to
   let view = { y: Math.max(today.getFullYear(), YEAR), m: today.getFullYear() < YEAR ? 0 : today.getMonth() }, open = null; // open: { day } or { summary: true }
   let stage = 'home'; // the overview, the year's 'folders', or one 'month'
   const todayIso = () => iso(today.getFullYear(), today.getMonth(), today.getDate());
@@ -330,13 +330,14 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
 
   function render(focus) {
     const kind = root.querySelector('.lb-add select')?.value; // the chosen kind outlives a redraw
+    const stale = fresh || formDay !== (open && open.day); // a draft stays with its own day
     const draftInput = root.querySelector('.lb-add input[name="t"]');
-    const draft = fresh ? '' : draftInput?.value || '';
+    const draft = stale ? '' : draftInput?.value || '';
     const draftFocused = document.activeElement === draftInput;
-    const objective = fresh ? '' : root.querySelector('.lb-add select[name="g"]')?.value || '';
-    const amount = fresh ? '1' : root.querySelector('.lb-add input[name="a"]')?.value || '1';
-    const objectiveTouched = !fresh && root.querySelector('.lb-add')?.dataset.goalTouched === '1';
-    fresh = false;
+    const objective = stale ? '' : root.querySelector('.lb-add select[name="g"]')?.value || '';
+    const amount = stale ? '1' : root.querySelector('.lb-add input[name="a"]')?.value || '1';
+    const objectiveTouched = !stale && root.querySelector('.lb-add')?.dataset.goalTouched === '1';
+    fresh = false; formDay = open && open.day;
     root.dataset.stage = stage;
     const side = stage !== 'month' ? '' : open ? (open.summary ? summaryLabel() : open.week ? weekLabel(open.week) : dayLabel(open.day)) : '<p class="cal-hint">Pick a day to see its label and add what you did.</p>';
     const [, om, od] = open && open.day ? open.day.split('-').map(Number) : [];
