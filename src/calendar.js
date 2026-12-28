@@ -256,6 +256,9 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
 
   function render(focus) {
     const kind = root.querySelector('.lb-add select')?.value; // the chosen kind outlives a redraw
+    const draftInput = root.querySelector('.lb-add input[name="t"]');
+    const draft = fresh ? '' : draftInput?.value || '';
+    const draftFocused = document.activeElement === draftInput;
     const objective = fresh ? '' : root.querySelector('.lb-add select[name="g"]')?.value || '';
     const amount = fresh ? '1' : root.querySelector('.lb-add input[name="a"]')?.value || '1';
     const objectiveTouched = !fresh && root.querySelector('.lb-add')?.dataset.goalTouched === '1';
@@ -273,6 +276,8 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       <nav class="os-dock" aria-label="Calendar views">${app('data-home', 'Overview', stage === 'home', '<path d="M3 20l6-10 4 6 3-4 5 8z"/><circle cx="17" cy="6" r="2"/>')}${app('data-folders', 'Months', stage === 'folders', '<path d="M3 6h6l2 3h10v10H3z"/>')}${app('data-go="0"', 'Today', stage === 'month', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>')}${app('data-import', 'Import', false, '<path d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"/>')}</nav></div>`;
     note = ''; countedMessage = '';
     const sel = root.querySelector('.lb-add select[name="k"]'); if (sel && kind) sel.value = kind;
+    const nextDraftInput = root.querySelector('.lb-add input[name="t"]');
+    if (nextDraftInput) nextDraftInput.value = draft;
     const objectiveSelect = root.querySelector('.lb-add select[name="g"]'), amountInput = root.querySelector('.lb-add input[name="a"]');
     if (objectiveSelect) { objectiveSelect.value = objective; amountInput.value = amount; amountInput.disabled = !objectiveSelect.value; root.querySelector('.lb-add').dataset.goalTouched = objectiveTouched ? '1' : ''; }
     if (root.querySelector('.ov-obj-list')) {
@@ -289,6 +294,10 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     }
     if (bump && !menuTimer) menuTimer = setTimeout(() => { menuBump = null; root.querySelector('.os-obj-bump')?.remove(); menuTimer = 0; }, Math.max(0, menuBump.until - Date.now()));
     if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
+    else if (draftFocused && nextDraftInput) {
+      nextDraftInput.focus({ preventScroll: true });
+      nextDraftInput.setSelectionRange(draft.length, draft.length);
+    }
     root.querySelectorAll('img[data-strip]').forEach(async (im) => {
       const u = await stripUrl(im.dataset.strip).catch(() => null);
       if (u) im.src = u; else im.replaceWith('Handwritten task (its photo is not in this browser)');
@@ -524,7 +533,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   setInterval(roll, 30000);
   document.addEventListener('visibilitychange', roll);
   addEventListener('storage', (e) => { if (e.key === GOALS && editing === null) { loadGoals(); render(); } });
-  addEventListener('storage', (e) => { if (e.key === KEY && !root.querySelector('.lb-add input')?.value) { load(); render(); } });
+  addEventListener('storage', (e) => { if (e.key === KEY) { load(); render(); } });
 
   render();
 }
