@@ -445,7 +445,17 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const at = whereIs(was, i);
       let focus = '[data-goal-new]';
       if (b.dataset.goalIdea) { if (!goals.some((g) => g.n === b.dataset.goalIdea)) goals.push({ n: b.dataset.goalIdea, c: 0, t: +b.dataset.t }); }
-      else if (at >= 0 && b.dataset.goalDel) goals.splice(at, 1);
+      else if (at >= 0 && b.dataset.goalDel) {
+        const removed = goals[at].n;
+        goals.splice(at, 1);
+        load();
+        Object.values(data).forEach((entries) => {
+          if (Array.isArray(entries)) entries.forEach((entry) => {
+            if (entry && entry.g === removed) { delete entry.g; delete entry.a; }
+          });
+        });
+        save();
+      }
       else if (at >= 0) { goals[at].c = Math.max(0, goals[at].c + +b.dataset.goalStep); focus = `[data-goal-step="${goals[at].c ? b.dataset.goalStep : 1}"][data-i="${at}"]`; }
       editing = null; saveGoals(); render(focus);
     }
