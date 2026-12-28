@@ -481,10 +481,10 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       loadGoals();
       const at = whereIs(was, +i);
       if (goals.some((g, index) => index !== at && g.n.toLowerCase() === n.toLowerCase())) {
-        note = `You already have an objective called ${esc(n)}`;
-        render('.goal-form input[name="n"]');
-        const form = root.querySelector('.goal-form');
-        if (form) { form.elements.n.value = n; form.elements.c.value = c; form.elements.t.value = t; }
+        const field = e.target.elements.n; // the form stays as typed, so no redraw can move the draft
+        field.setCustomValidity(`You already have an objective called ${n}`);
+        field.reportValidity();
+        field.addEventListener('input', () => field.setCustomValidity(''), { once: true });
         return;
       }
       if (at >= 0) {
