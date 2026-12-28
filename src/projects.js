@@ -97,11 +97,13 @@ export function createProjects(root) {
       return;
     }
     const readingLine = innerHeight * 0.72;
-    const listTop = root.getBoundingClientRect().top;
-    maxFill = Math.max(maxFill, Math.max(0, Math.min(root.offsetHeight, readingLine - listTop)));
+    const list = root.getBoundingClientRect();
+    const atBottom = scrollY + innerHeight >= document.documentElement.scrollHeight - 2 || list.bottom <= readingLine;
+    const line = atBottom ? Infinity : readingLine;
+    maxFill = Math.max(maxFill, atBottom ? root.offsetHeight : Math.max(0, Math.min(root.offsetHeight, line - list.top)));
     root.style.setProperty('--fill', `${maxFill}px`);
     items.forEach((item) => {
-      if (!item.classList.contains('is-lit') && !queued.has(item) && item.getBoundingClientRect().top <= readingLine) {
+      if (!item.classList.contains('is-lit') && !queued.has(item) && item.getBoundingClientRect().top <= line) {
         queued.add(item); queue.push(item);
       }
     });
