@@ -405,7 +405,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     const text = e.target.value.toLowerCase();
     const match = goals.find((g) => {
       const word = g.n.split(/\s+/).map((part) => part.replace(/[^\p{L}]/gu, '')).find((part) => part.length >= 4)?.toLowerCase().replace(/s$/, '');
-      return word && text.includes(word);
+      return word && new RegExp(`(^|[^\\p{L}\\p{N}])${word}`, 'u').test(text);
     });
     const next = match ? match.n : '';
     if (select.value !== next) form.elements.a.value = '1';
