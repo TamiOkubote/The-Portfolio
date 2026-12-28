@@ -74,8 +74,12 @@ export function createProjects(root) {
     </article>`;
   }).join('');
   const items = [...root.querySelectorAll('.project, .project-text ul li, .stages li')];
-  root.querySelectorAll('.project:not(.is-lit)').forEach((project) => project.setAttribute('inert', ''));
   const queued = new Set(), queue = [];
+  // keyboard and screen-reader users reach a locked project by focus, which unlocks it at once
+  root.addEventListener('focusin', (e) => {
+    const project = e.target.closest('.project:not(.is-lit)');
+    if (project) [project, ...project.querySelectorAll('.project-text ul li, .stages li')].forEach((el) => el.classList.add('is-lit'));
+  });
   const section = root.closest('#projects');
   let maxFill = 0, timer = 0, frame = 0;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('print').matches;
@@ -85,7 +89,6 @@ export function createProjects(root) {
     if (!item) return;
     queued.delete(item);
     item.classList.add('is-lit');
-    if (item.matches('.project')) item.removeAttribute('inert');
     if (queue.length) timer = setTimeout(lightNext, 130);
   };
   const update = () => {
@@ -94,7 +97,6 @@ export function createProjects(root) {
     if (reduced()) {
       clearTimeout(timer); timer = 0; queue.length = 0; queued.clear();
       items.forEach((item) => item.classList.add('is-lit'));
-      root.querySelectorAll('.project').forEach((project) => project.removeAttribute('inert'));
       root.style.setProperty('--fill', `${root.offsetHeight}px`);
       maxFill = root.offsetHeight;
       return;

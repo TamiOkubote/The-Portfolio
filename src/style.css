@@ -185,6 +185,7 @@ footer { padding: 28px; border-top: 1px solid var(--line); color: var(--mute); f
 #projects-list::after { content: ''; position: absolute; z-index: 1; top: 0; left: -1px; width: 2px; height: var(--fill, 0px); background: #e9f26b; box-shadow: 0 0 8px #e9f26b, 0 0 18px #e9f26b88; pointer-events: none; }
 .project { position: relative; padding: 0 0 72px; opacity: .28; filter: grayscale(1) blur(1.5px); transform: translateY(10px); transition: opacity .7s ease, filter .7s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
 .project.is-lit { opacity: 1; filter: none; transform: none; }
+@media screen { .project:not(.is-lit) { pointer-events: none; } }
 .project::before { content: ''; position: absolute; left: -41px; top: 8px; width: 13px; height: 13px; border-radius: 50%; background: var(--bg, #06070c); border: 2px solid var(--ink); transition: background .4s, box-shadow .4s; }
 .project.is-lit::before { background: var(--ink); box-shadow: 0 0 0 5px #ffffff1c; animation: project-pulse .75s ease-out; }
 @keyframes project-pulse { 0% { box-shadow: 0 0 0 0 #e9f26b99; } 100% { box-shadow: 0 0 0 8px #e9f26b00; } }
