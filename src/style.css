@@ -509,6 +509,13 @@ body:not([data-page="intro"]) #opener { display: none; }
 .os .cal-card { background: rgba(0,0,0,.25); border-radius: 10px; }
 .os [data-heat="ahead"] { background: rgba(255,255,255,.07); }
 .os .cal-hint { margin: 0; color: #c9cfdb; }
+.os .cal-brief { margin: 0; color: #c9cfdb; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.cal-weeks { display: grid; gap: 7px; }
+.cal-week-row { display: grid; gap: 4px; width: 100%; padding: 9px 11px; border: 1px solid var(--gh-line); border-radius: 8px; color: #e9edf5; background: rgba(255,255,255,.045); text-align: left; }
+.cal-week-row b { font-size: 12px; }
+.cal-week-row span { color: #c9cfdb; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.cal-week-row:hover, .cal-week-row.hand-hover { border-color: rgba(255,255,255,.42); background: rgba(255,255,255,.09); }
+.cal-week-row.is-active { border-color: var(--acc); }
 .os .cal-day.is-open { outline: 2px solid var(--acc); outline-offset: 2px; }
 /* the day's label, as a window on the desktop */
 .os .label { --k: #e9edf5; padding: 0; max-height: none; overflow: visible; background: none; border-radius: 0; box-shadow: none; }
@@ -554,6 +561,7 @@ body:not([data-page="intro"]) #opener { display: none; }
 /* the year at a glance */
 .ov-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: end; margin-bottom: 14px; }
 .ov-hero p { margin: 4px 0 14px; max-width: none; font-size: 13px; color: #c9cfdb; }
+.ov-hero .ov-sum { font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .ov-year { margin: 0; font: 400 clamp(54px, 7vw, 92px)/.9 var(--serif); } .ov-year i { font-style: normal; color: var(--acc); }
 .ov-summit { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ov-mount { display: block; width: 100%; height: auto; max-height: 230px; }
@@ -572,6 +580,11 @@ body:not([data-page="intro"]) #opener { display: none; }
 .ov-tile.is-met .goal-bar i { background: var(--acc); }
 .ov-state { margin: 5px 0 0 !important; color: var(--acc); font-size: 10px !important; letter-spacing: .08em; text-transform: uppercase; }
 .ov-last { margin: 5px 0 0 !important; overflow: hidden; color: #c9cfdb; font-size: 10px !important; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.os-sum-list { display: grid; gap: 7px; }
+.os-sum-row { display: grid; grid-template-columns: minmax(96px, 130px) minmax(0, 1fr); gap: 10px; align-items: start; width: 100%; padding: 9px 11px; border: 1px solid var(--gh-line); border-radius: 8px; color: #e9edf5; background: rgba(255,255,255,.045); text-align: left; }
+.os-sum-row b { font-size: 12px; }
+.os-sum-row span { color: #c9cfdb; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.os-sum-row:hover, .os-sum-row.hand-hover { border-color: rgba(255,255,255,.42); background: rgba(255,255,255,.09); }
 .ov-obj-empty { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding: 10px 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 9px; background: rgba(8,10,16,.58); }
 .ov-obj-empty p { margin: 0 !important; color: #c9cfdb; }
 .ov-obj-empty button { padding: 5px 9px; border: 1px solid var(--acc); border-radius: 7px; color: #0b0d12; background: var(--acc); font: 600 11px var(--sans); }
@@ -600,5 +613,6 @@ body:not([data-page="intro"]) #opener { display: none; }
   .ov-obj-list { grid-template-columns: minmax(0, 1fr); }
   .ov-tile { width: 100%; }
   .ov-mount { order: 1; }
+  .os-sum-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
 .os .folders { margin-top: 26px; }
