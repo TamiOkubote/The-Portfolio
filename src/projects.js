@@ -57,8 +57,9 @@ export function createProjects(root) {
         <div class="project-text">
           <p class="eyebrow">${n.role}</p>
           <h3>${n.title}</h3>
-          <p class="project-stat"><b>${n.stat}</b> ${n.statLabel}</p>
+          ${n.stat ? `<p class="project-stat"><b>${n.stat}</b> ${n.statLabel}</p>` : ''}
           <ul>${n.points.map((p) => `<li>${p}</li>`).join('')}</ul>
+          ${n.soon ? '<p><span class="soon" role="status"><i></i>more to come soon<b>.</b><b>.</b><b>.</b></span></p>' : ''}
           <p class="chips">${USES[id].map((s) => `<span>${title['s-' + s]}</span>`).join('')}</p>
           <p class="muted">${shows}</p>
           <div class="actions"><button type="button" class="btn" data-play>Play demo</button><a class="btn ghost" href="${link}" target="_blank" rel="noopener">GitHub ↗</a><a class="btn ghost" href="#web">See it in the web</a></div>
