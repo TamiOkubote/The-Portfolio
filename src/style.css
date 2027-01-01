@@ -484,6 +484,7 @@ body:not([data-page="intro"]) #opener { display: none; }
 .op-speed button { border: 0; border-radius: 999px; padding: 6px 8px; background: transparent; color: #d9ddec; font: inherit; cursor: pointer; }
 .op-speed button[aria-pressed="true"] { background: rgba(255,255,255,.2); color: #fff; }
 .op-speed button:focus-visible { outline: 2px solid #e9f26b; outline-offset: 2px; }
+@media (min-width: 821px) { body:has(#hands-hud) .op-speed { left: 322px; } }
 @media (max-width: 699px) { .op-speed { left: 50%; transform: translateX(-50%); } }
 .op-ascii { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
 .op-word { position: absolute; inset: 0; display: grid; place-items: center; }
