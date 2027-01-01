@@ -140,6 +140,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     saveStatus = 'Saving…';
     updateSyncStatus();
     writeQueue = writeQueue.catch(() => {}).then(async () => {
+      if (!canEdit() || !hasPending()) return;
       let updatedElsewhere = false;
       for (const id of [...pendingStrips]) {
         const uploaded = await uploadStrip(id);
