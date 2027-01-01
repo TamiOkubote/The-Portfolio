@@ -107,7 +107,6 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   let ownerSession = false, remoteReady = false, ownerOpen = false, ownerEmail = '', ownerMessage = '', saveStatus = '', remoteState = null;
   let writeQueue = Promise.resolve();
   const dirty = new Map();
-  const checkRemote = new Set();
   const lastUpdatedAt = { calendar: null, goals: null };
   let restoredPending = { keys: [], strips: [], drops: [] };
   try {
@@ -126,7 +125,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   const persistPending = () => {
     try { localStorage.setItem(SYNC_KEY, JSON.stringify({ keys: [...pendingKeys], strips: [...pendingStrips], drops: [...pendingDrops] })); } catch {}
   };
-  const clearPendingKey = (key) => { pendingKeys.delete(key); dirty.delete(key); checkRemote.delete(key); persistPending(); };
+  const clearPendingKey = (key) => { pendingKeys.delete(key); dirty.delete(key); persistPending(); };
   const clearPendingStrip = (id) => { pendingStrips.delete(id); persistPending(); };
   const queueStrip = (id) => { if (id) { pendingStrips.add(id); persistPending(); } };
   const clearPendingDrop = (id) => { pendingDrops.delete(id); persistPending(); };
@@ -147,8 +146,9 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
         if (uploaded || uploaded === null) clearPendingStrip(id);
       }
       if (pendingDrops.size && !pendingKeys.has('calendar')) await processDrops();
-      if (checkRemote.size) {
-        const checking = new Map(dirty);
+      const checking = new Map(dirty);
+      const keysToPush = [...checking].filter(([key]) => key !== 'calendar' || !pendingStrips.size);
+      if (keysToPush.length) {
         const state = await fetchState();
         if (!state) {
           saveStatus = 'Not saved — will retry';
@@ -166,7 +166,6 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
           for (const key of ['calendar', 'goals']) {
             pendingKeys.delete(key);
             dirty.delete(key);
-            checkRemote.delete(key);
           }
           persistPending();
           updatedElsewhere = true;
@@ -175,23 +174,24 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
         } else {
           for (const key of ['calendar', 'goals']) {
             if (state.updatedAt?.[key]) lastUpdatedAt[key] = state.updatedAt[key];
-            checkRemote.delete(key);
           }
         }
       }
-      if (!updatedElsewhere) for (const [key, value] of [...dirty]) {
-        if (key === 'calendar' && pendingStrips.size) continue;
+      if (!updatedElsewhere) for (const [key, value] of keysToPush) {
+        if (dirty.get(key) !== value) continue;
         const updatedAt = new Date().toISOString();
         const ok = await pushState(key, value, updatedAt);
-        if (ok && dirty.get(key) === value) {
-          clearPendingKey(key);
+        if (ok) {
           lastUpdatedAt[key] = updatedAt;
           if (remoteState) {
             remoteState[key] = value;
             remoteState.updatedAt ||= { calendar: null, goals: null };
             remoteState.updatedAt[key] = updatedAt;
           }
-          if (key === 'calendar') await processDrops();
+          if (dirty.get(key) === value) {
+            clearPendingKey(key);
+            if (key === 'calendar') await processDrops();
+          }
         }
         if (!ok) break;
       }
@@ -204,7 +204,6 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   };
   const queueState = (key, value) => {
     if (!canEdit()) return;
-    if (!pendingKeys.has(key)) checkRemote.add(key);
     dirty.set(key, JSON.parse(JSON.stringify(value)));
     pendingKeys.add(key);
     persistPending();
