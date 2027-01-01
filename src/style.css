@@ -15,7 +15,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; line-height: 1.02; mar
 .small { font-size: 13px; }
 .soon { display: inline-flex; align-items: center; position: relative; gap: .12em; overflow: hidden; color: #9aa1b5; font-size: .9em; font-weight: 600; white-space: nowrap; }
 .soon::after { content: ''; position: absolute; inset: -2px -50%; pointer-events: none; background: linear-gradient(110deg, transparent 43%, rgba(255,255,255,.45) 50%, transparent 57%); mix-blend-mode: screen; animation: soon-shimmer 2.8s ease-in-out infinite; }
-.soon i { width: 10px; height: 10px; flex: none; border: 1.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: soon-spin .9s linear infinite; }
+.soon i { width: 10px; height: 10px; flex: none; margin-right: .4em; border: 1.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: soon-spin .9s linear infinite; }
 .soon b { font-weight: inherit; opacity: .3; animation: soon-dot 1.2s infinite; }
 .soon b:nth-of-type(2) { animation-delay: .2s; } .soon b:nth-of-type(3) { animation-delay: .4s; }
 @keyframes soon-spin { to { transform: rotate(360deg); } }
