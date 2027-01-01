@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { KEY, OWNER, URL as SUPABASE_URL } from './config.js';
-import { getStrip, removeStripLocal } from './planner.js';
+import { getStrip, removeStripLocal as removeStripData } from './planner.js';
 
 const client = createClient(SUPABASE_URL, KEY, {
   auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true },
@@ -96,11 +96,14 @@ export async function stripUrl(id) {
   return client.storage.from('strips').getPublicUrl(`${id}.jpg`).data.publicUrl;
 }
 
-export async function dropStrip(id) {
-  await removeStripLocal(id);
+export async function removeStripLocal(id) {
   const url = urls.get(id);
   if (url) URL.revokeObjectURL(url);
   urls.delete(id);
+  await removeStripData(id);
+}
+
+export async function removeStripRemote(id) {
   if (!ownerSignedIn) return true;
   try {
     const { error } = await client.storage.from('strips').remove([`${id}.jpg`]);
@@ -108,4 +111,9 @@ export async function dropStrip(id) {
   } catch {
     return false;
   }
+}
+
+export async function dropStrip(id) {
+  await removeStripLocal(id);
+  return removeStripRemote(id);
 }

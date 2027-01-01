@@ -1,6 +1,6 @@
 import { reveal } from './pages.js';
 import { STATUS, readPage, putStrip } from './planner.js';
-import { fetchState, pushState, sendLink, onOwner, signOut, uploadStrip, stripUrl, dropStrip } from './store.js';
+import { fetchState, pushState, sendLink, onOwner, signOut, uploadStrip, stripUrl, dropStrip, removeStripLocal, removeStripRemote } from './store.js';
 import { OWNER } from './config.js';
 
 // The calendar, laid out as a small desktop: an overview with the goals being worked towards and the year at a glance, a folder for each month, a month grid that tracks today, a clothing-label style page for each day listing
@@ -109,24 +109,28 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   const dirty = new Map();
   const checkRemote = new Set();
   const lastUpdatedAt = { calendar: null, goals: null };
-  let restoredPending = { keys: [], strips: [] };
+  let restoredPending = { keys: [], strips: [], drops: [] };
   try {
     const value = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}');
     restoredPending = {
       keys: Array.isArray(value.keys) ? value.keys.filter((key) => key === 'calendar' || key === 'goals') : [],
       strips: Array.isArray(value.strips) ? value.strips.filter((id) => typeof id === 'string' && id) : [],
+      drops: Array.isArray(value.drops) ? value.drops.filter((id) => typeof id === 'string' && id) : [],
     };
   } catch { /* no pending local sync state */ }
   const pendingKeys = new Set(restoredPending.keys);
   const pendingStrips = new Set(restoredPending.strips);
+  const pendingDrops = new Set(restoredPending.drops);
   const canEdit = () => ownerSession && remoteReady;
-  const hasPending = () => pendingKeys.size > 0 || pendingStrips.size > 0;
+  const hasPending = () => pendingKeys.size > 0 || pendingStrips.size > 0 || pendingDrops.size > 0;
   const persistPending = () => {
-    try { localStorage.setItem(SYNC_KEY, JSON.stringify({ keys: [...pendingKeys], strips: [...pendingStrips] })); } catch {}
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify({ keys: [...pendingKeys], strips: [...pendingStrips], drops: [...pendingDrops] })); } catch {}
   };
   const clearPendingKey = (key) => { pendingKeys.delete(key); dirty.delete(key); checkRemote.delete(key); persistPending(); };
   const clearPendingStrip = (id) => { pendingStrips.delete(id); persistPending(); };
   const queueStrip = (id) => { if (id) { pendingStrips.add(id); persistPending(); } };
+  const clearPendingDrop = (id) => { pendingDrops.delete(id); persistPending(); };
+  const queueDrop = (id) => { if (id) { pendingDrops.add(id); persistPending(); } };
   const updateSyncStatus = () => {
     const status = root.querySelector('.os-sync-status');
     if (status) status.textContent = saveStatus;
@@ -140,6 +144,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       for (const id of [...pendingStrips]) {
         if (await uploadStrip(id)) clearPendingStrip(id);
       }
+      if (pendingDrops.size && !pendingKeys.has('calendar')) await processDrops();
       if (checkRemote.size) {
         const checking = new Map(dirty);
         const state = await fetchState();
@@ -163,6 +168,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
           }
           persistPending();
           updatedElsewhere = true;
+          await processDrops();
           render();
         } else {
           for (const key of ['calendar', 'goals']) {
@@ -183,6 +189,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
             remoteState.updatedAt ||= { calendar: null, goals: null };
             remoteState.updatedAt[key] = updatedAt;
           }
+          if (key === 'calendar') await processDrops();
         }
         if (!ok) break;
       }
@@ -260,6 +267,12 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
         goals = validGoals(state.goals);
         cacheRemote(GOALS, state.goals);
       }
+    }
+  };
+  const processDrops = async () => {
+    for (const id of [...pendingDrops]) {
+      const referenced = Object.values(data).some((entries) => Array.isArray(entries) && entries.some((entry) => entry && entry.i === id));
+      if (referenced || await removeStripRemote(id)) clearPendingDrop(id);
     }
   };
   let migratingOwner = false;
@@ -792,7 +805,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const list = data[open.day] || [], at = list.findIndex((x) => gone && x.t === gone.t && x.k === gone.k && x.i === gone.i && x.s === gone.s && x.g === gone.g && x.a === gone.a);
       if (at >= 0) {
         list.splice(at, 1);
-        if (gone.i) { clearPendingStrip(gone.i); dropStrip(gone.i); }
+        if (gone.i) { clearPendingStrip(gone.i); void removeStripLocal(gone.i); queueDrop(gone.i); }
         if (gone.g) {
           const goal = goals.find((g) => g.n === gone.g);
           if (goal) goal.c = Math.max(0, goal.c - (gone.a || 1));
