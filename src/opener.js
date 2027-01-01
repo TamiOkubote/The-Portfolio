@@ -102,6 +102,7 @@ export function createOpener(root) {
   // any input (and a resize, which would move every card) lifts it away at once
   function leave(e) {
     if (e?.target?.closest?.('.op-speed') || over || leaving) return;
+    if (e?.type === 'keydown' && (e.key === 'Tab' || e.key === 'Shift')) return; // Tab (or Shift+Tab) walks focus to the speed buttons
     leaving = true; opening.progress = 1; tl.kill(); gsap.to(root, { autoAlpha: 0, duration: 0.3, onComplete: done });
   }
   let leaving = false;
