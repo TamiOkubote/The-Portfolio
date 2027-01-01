@@ -72,10 +72,10 @@ export async function signOut() {
 export const isOwner = () => ownerSignedIn;
 
 export async function uploadStrip(id) {
-  if (!ownerSignedIn) return false;
+  if (!ownerSignedIn) return null;
   try {
     const blob = await getStrip(id);
-    if (!blob) return false;
+    if (!blob) return null;
     const { error } = await client.storage.from('strips').upload(`${id}.jpg`, blob, {
       contentType: 'image/jpeg', upsert: true,
     });

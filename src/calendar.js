@@ -207,6 +207,12 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     if (!canEdit() || !remoteState || migratingOwner) return;
     migratingOwner = true;
     try {
+      const ids = new Set(Object.values(data).flatMap((entries) => Array.isArray(entries) ? entries.map((entry) => entry && entry.i).filter(Boolean) : []));
+      await Promise.all([...ids].map(async (id) => {
+        const uploaded = await uploadStrip(id);
+        if (uploaded) clearPendingStrip(id);
+        else if (uploaded === false) queueStrip(id);
+      }));
       if (remoteState.calendar === undefined) {
         remoteState.calendar = JSON.parse(JSON.stringify(data));
         queueState('calendar', data);
@@ -216,8 +222,6 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
         remoteState.goals = JSON.parse(JSON.stringify(goals));
         queueState('goals', goals);
       }
-      const ids = new Set(Object.values(data).flatMap((entries) => Array.isArray(entries) ? entries.map((entry) => entry && entry.i).filter(Boolean) : []));
-      await Promise.all([...ids].map((id) => uploadStrip(id)));
       persistDirty();
     } finally {
       migratingOwner = false;
@@ -634,7 +638,11 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
         for (const [i, li] of [...list.children].entries()) {
           if (!li.querySelector('input[type=checkbox]').checked) continue;
           const t = li.querySelector('input[type=text]').value.trim(), entry = { t, k, s: +li.querySelector('select').value };
-          if (!t) { entry.i = await putStrip(tasks[i].strip); kept.push(entry.i); await uploadStrip(entry.i); }
+          if (!t) {
+            entry.i = await putStrip(tasks[i].strip);
+            kept.push(entry.i);
+            if (await uploadStrip(entry.i) === false) queueStrip(entry.i);
+          }
           add.push(entry);
         }
       } catch { kept.forEach(dropStrip); msg.textContent = 'This browser would not keep the pictures of the handwriting. Type each task out and add again.'; return; } finally { adding = false; }
@@ -736,7 +744,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const list = data[open.day] || [], at = list.findIndex((x) => gone && x.t === gone.t && x.k === gone.k && x.i === gone.i && x.s === gone.s && x.g === gone.g && x.a === gone.a);
       if (at >= 0) {
         list.splice(at, 1);
-        if (gone.i) dropStrip(gone.i);
+        if (gone.i) { clearPendingStrip(gone.i); dropStrip(gone.i); }
         if (gone.g) {
           const goal = goals.find((g) => g.n === gone.g);
           if (goal) goal.c = Math.max(0, goal.c - (gone.a || 1));
