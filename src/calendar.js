@@ -6,7 +6,7 @@ import { OWNER } from './config.js';
 // The calendar, laid out as a small desktop: an overview with the goals being worked towards and the year at a glance, a folder for each month, a month grid that tracks today, a clothing-label style page for each day listing
 // what was done, and a summary label for every month that has ended. Supabase is the source of truth;
 // localStorage keeps the last available copy for offline viewing.
-const KEY = 'tami-calendar-v1', GOALS = 'tami-goals-v1', YEAR = 2027;
+const KEY = 'tami-calendar-v1', GOALS = 'tami-goals-v1', SYNC_KEY = 'tami-sync-pending', YEAR = 2027;
 const SEED_KEY = 'tami-goals-seeded-2027';
 const RESOLUTIONS = [
   { n: 'Neetcode problems', t: 250, text: 'Complete and understand all 250 Neetcode Problems' },
@@ -107,22 +107,43 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   let ownerSession = false, remoteReady = false, ownerOpen = false, ownerEmail = '', ownerMessage = '', saveStatus = '', remoteState = null;
   let writeQueue = Promise.resolve();
   const dirty = new Map();
+  let restoredPending = { keys: [], strips: [] };
+  try {
+    const value = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}');
+    restoredPending = {
+      keys: Array.isArray(value.keys) ? value.keys.filter((key) => key === 'calendar' || key === 'goals') : [],
+      strips: Array.isArray(value.strips) ? value.strips.filter((id) => typeof id === 'string' && id) : [],
+    };
+  } catch { /* no pending local sync state */ }
+  const pendingKeys = new Set(restoredPending.keys);
+  const pendingStrips = new Set(restoredPending.strips);
   const canEdit = () => ownerSession && remoteReady;
+  const hasPending = () => pendingKeys.size > 0 || pendingStrips.size > 0;
+  const persistPending = () => {
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify({ keys: [...pendingKeys], strips: [...pendingStrips] })); } catch {}
+  };
+  const clearPendingKey = (key) => { pendingKeys.delete(key); dirty.delete(key); persistPending(); };
+  const clearPendingStrip = (id) => { pendingStrips.delete(id); persistPending(); };
+  const queueStrip = (id) => { if (id) { pendingStrips.add(id); persistPending(); } };
   const updateSyncStatus = () => {
     const status = root.querySelector('.os-sync-status');
     if (status) status.textContent = saveStatus;
   };
   const persistDirty = () => {
-    if (!canEdit() || !dirty.size) return;
+    if (!canEdit() || !hasPending()) return;
     saveStatus = 'Saving…';
     updateSyncStatus();
     writeQueue = writeQueue.catch(() => {}).then(async () => {
+      for (const id of [...pendingStrips]) {
+        if (await uploadStrip(id)) clearPendingStrip(id);
+      }
       for (const [key, value] of [...dirty]) {
+        if (key === 'calendar' && pendingStrips.size) continue;
         const ok = await pushState(key, value);
-        if (ok && dirty.get(key) === value) dirty.delete(key);
+        if (ok && dirty.get(key) === value) clearPendingKey(key);
         if (!ok) break;
       }
-      saveStatus = dirty.size ? 'Not saved — will retry' : 'Saved';
+      saveStatus = hasPending() ? 'Not saved — will retry' : 'Saved';
       updateSyncStatus();
     }).catch(() => {
       saveStatus = 'Not saved — will retry';
@@ -132,6 +153,8 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   const queueState = (key, value) => {
     if (!canEdit()) return;
     dirty.set(key, JSON.parse(JSON.stringify(value)));
+    pendingKeys.add(key);
+    persistPending();
     persistDirty();
   };
   // read again before every change, so an edit made in another tab is not overwritten
@@ -177,6 +200,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     } catch {}
   };
   seedGoals();
+  for (const key of pendingKeys) dirty.set(key, JSON.parse(JSON.stringify(key === 'calendar' ? data : goals)));
   const cacheRemote = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
   let migratingOwner = false;
   const migrateOwner = async () => {
@@ -194,6 +218,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       }
       const ids = new Set(Object.values(data).flatMap((entries) => Array.isArray(entries) ? entries.map((entry) => entry && entry.i).filter(Boolean) : []));
       await Promise.all([...ids].map((id) => uploadStrip(id)));
+      persistDirty();
     } finally {
       migratingOwner = false;
     }
@@ -202,19 +227,22 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     const state = await fetchState();
     if (state === null) {
       remoteReady = false;
+      if (ownerSession && hasPending()) saveStatus = 'Not saved — will retry';
       render();
       return;
     }
     remoteState = state;
     remoteReady = true;
-    if (state.calendar !== undefined) {
+    if (state.calendar !== undefined && !pendingKeys.has('calendar')) {
       data = state.calendar && typeof state.calendar === 'object' && !Array.isArray(state.calendar) ? state.calendar : {};
       cacheRemote(KEY, state.calendar);
     }
     if (state.goals !== undefined) {
+      try { localStorage.setItem(SEED_KEY, '1'); } catch {}
+    }
+    if (state.goals !== undefined && !pendingKeys.has('goals')) {
       goals = validGoals(state.goals);
       cacheRemote(GOALS, state.goals);
-      try { localStorage.setItem(SEED_KEY, '1'); } catch {}
     }
     render();
     if (ownerSession) await migrateOwner();
