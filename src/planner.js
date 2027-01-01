@@ -109,7 +109,6 @@ const db = () => dbp ||= new Promise((ok, no) => {
 });
 // settles once the whole transaction has committed, not when the request inside it succeeds
 const tx = async (mode, fn) => { const t = (await db()).transaction('strips', mode); return new Promise((ok, no) => { const r = fn(t.objectStore('strips')); t.oncomplete = () => ok(r.result); t.onabort = t.onerror = () => no(t.error || r.error); }); };
-const urls = new Map();
 export async function putStrip(canvas) {
   const w = Math.min(520, canvas.width), small = Object.assign(document.createElement('canvas'), { width: w, height: Math.round(canvas.height * w / canvas.width) });
   small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
@@ -118,8 +117,5 @@ export async function putStrip(canvas) {
   await tx('readwrite', (s) => s.put(blob, id));
   return id;
 }
-export async function stripUrl(id) {
-  if (!urls.has(id)) { const blob = await tx('readonly', (s) => s.get(id)); if (!blob) return null; urls.set(id, URL.createObjectURL(blob)); }
-  return urls.get(id);
-}
-export const dropStrip = (id) => tx('readwrite', (s) => s.delete(id)).catch(() => {});
+export const getStrip = (id) => tx('readonly', (s) => s.get(id));
+export const removeStripLocal = (id) => tx('readwrite', (s) => s.delete(id)).catch(() => {});
