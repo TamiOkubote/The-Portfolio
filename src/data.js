@@ -32,9 +32,9 @@ export const NODES = [
   // ---- work
   n('gs', 'work', 'Goldman Sachs', {
     role: 'Software Engineering Degree Apprentice, Equity Derivatives Structured Products',
-    date: 'Sep 2026 – Present', place: 'London', stat: '2 h → <10 min', statLabel: 'trade booking time',
-    points: ['Developed an automated intraday booking system, reducing the time for Trading to book trades from 2 hours to under 10 minutes.',
-      'Global Banking & Markets. Joined at 18.'],
+    date: 'Sep 2026 – Present', place: 'London',
+    points: ['Working in Equity Derivatives Structured Products Technology'],
+    soon: true,
     featured: 1,
   }),
   n('mako', 'work', 'Mako Trading', {

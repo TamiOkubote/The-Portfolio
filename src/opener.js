@@ -11,14 +11,41 @@ const SPOTS = [[-0.02, -0.3, 1.15], [-0.2, -0.02, 1.05], [0.12, -0.07, 0.9], [0.
 export function createOpener(root) {
   // it plays once, on arriving at the home page, and not for visitors who asked for less motion
   if (document.body.dataset.page !== 'intro' || matchMedia('(prefers-reduced-motion: reduce)').matches) { root.remove(); return; }
+  root.removeAttribute('aria-hidden');
   const [first, ...rest] = PROFILE.name.toUpperCase().split(' ');
-  const story = NODES.filter((n) => n.featured).sort((a, b) => a.featured - b.featured).concat(NODES.filter((n) => !n.featured && n.cat !== 'skill' && n.cat !== 'theme')).slice(0, SPOTS.length);
+  const work = NODES.filter((n) => n.cat === 'work');
+  const story = work.filter((n) => n.featured).sort((a, b) => a.featured - b.featured)
+    .concat(work.filter((n) => !n.featured)).slice(0, SPOTS.length);
   root.innerHTML = `<canvas class="op-ascii"></canvas>
     <div class="op-word"><span>${first}</span><span>${rest.join(' ')}</span></div>
     <div class="op-cards">${story.map(() => '<div class="op-card"></div>').join('')}</div>`;
   const cards = [...root.querySelectorAll('.op-card')], words = root.querySelectorAll('.op-word span'), ascii = root.querySelector('.op-ascii');
   const textures = story.map((node, i) => tileTexture(node, i * 3 + 1));
   cards.forEach((a, i) => a.append(textures[i].image));
+  const speeds = [0.5, 1, 1.5, 2];
+  const speedControl = document.createElement('div');
+  speedControl.className = 'op-speed';
+  speedControl.setAttribute('role', 'group');
+  speedControl.setAttribute('aria-label', 'Intro speed');
+  speedControl.innerHTML = `<span>Speed</span>${speeds.map((value) => `<button type="button" data-speed="${value}">${value}x</button>`).join('')}`;
+  root.append(speedControl);
+  const speedButtons = [...speedControl.querySelectorAll('button')];
+  let speed = 1, tl;
+  try {
+    const savedSpeed = Number(localStorage.getItem('tami-intro-speed'));
+    if (speeds.includes(savedSpeed)) speed = savedSpeed;
+  } catch {}
+  function setSpeed(value) {
+    speed = value;
+    try { localStorage.setItem('tami-intro-speed', String(speed)); } catch {}
+    speedButtons.forEach((button) => button.setAttribute('aria-pressed', String(Number(button.dataset.speed) === speed)));
+    if (tl) tl.timeScale(0.75 * speed);
+  }
+  setSpeed(speed);
+  speedControl.addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-speed]');
+    if (button) setSpeed(Number(button.dataset.speed));
+  });
 
   // ---- the name, set in characters
   const ctx = ascii.getContext('2d');
@@ -68,17 +95,21 @@ export function createOpener(root) {
     if (over) return;
     over = true;
     opening.progress = 1;
-    clearInterval(flicker); tl.kill(); root.remove();
+    clearInterval(flicker); tl.kill(); speedControl.remove(); root.remove();
     document.body.classList.remove('op-playing');
     ways.forEach((w) => removeEventListener(w, leave, true));
   }
   // any input (and a resize, which would move every card) lifts it away at once
-  function leave() { if (over || leaving) return; leaving = true; opening.progress = 1; tl.kill(); gsap.to(root, { autoAlpha: 0, duration: 0.3, onComplete: done }); }
+  function leave(e) {
+    if (e?.target?.closest?.('.op-speed') || over || leaving) return;
+    if (e?.type === 'keydown' && (e.key === 'Tab' || e.key === 'Shift')) return; // Tab (or Shift+Tab) walks focus to the speed buttons
+    leaving = true; opening.progress = 1; tl.kill(); gsap.to(root, { autoAlpha: 0, duration: 0.3, onComplete: done });
+  }
   let leaving = false;
   ways.forEach((w) => addEventListener(w, leave, { capture: true, passive: true }));
 
   gsap.set(cards, { autoAlpha: 0 });
-  const tl = gsap.timeline({ onComplete: done });
+  tl = gsap.timeline({ paused: true, onComplete: done });
   // one card, flipping through the work
   cards.forEach((a, i) => { tl.set(a, { autoAlpha: 1, zIndex: 20 + i }, 0.15 + i * 0.17); if (i) tl.set(cards[i - 1], { autoAlpha: 0 }, 0.15 + i * 0.17); });
   // it shrinks, and the name opens out either side of it
@@ -95,5 +126,6 @@ export function createOpener(root) {
   tl.to(ascii, { autoAlpha: 0, scale: 1.08, duration: 0.5, ease: 'power2.in' }, t2)
     .to(root, { autoAlpha: 0, duration: 0.32, ease: 'power1.inOut' }, t2 + 0.22)
     .to(opening, { progress: 1, duration: 2.15, ease: 'none' }, t2 + 0.52);
+  tl.timeScale(0.75 * speed).play(0);
   return opening;
 }

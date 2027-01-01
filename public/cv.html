@@ -26,7 +26,16 @@
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .grid .card { margin: 0; }
   .stat { background: #12141c; color: #fff; border-radius: 12px; padding: 18px 20px; }
   .stat b { display: block; font: 400 36px/1.1 Georgia, serif; } .stat span { font-size: 13px; color: #b9bfd3; }
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 24px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 24px; }
+  .soon { display: inline-flex; align-items: center; position: relative; gap: .12em; overflow: hidden; color: #52607b; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .soon::after { content: ""; position: absolute; inset: -2px -50%; pointer-events: none; background: linear-gradient(110deg, transparent 43%, rgba(255,255,255,.7) 50%, transparent 57%); mix-blend-mode: screen; animation: soon-shimmer 2.8s ease-in-out infinite; }
+  .soon i { width: 10px; height: 10px; flex: none; margin-right: .4em; border: 1.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: soon-spin .9s linear infinite; }
+  .soon b { font-weight: inherit; opacity: .3; animation: soon-dot 1.2s infinite; }
+  .soon b:nth-of-type(2) { animation-delay: .2s; } .soon b:nth-of-type(3) { animation-delay: .4s; }
+  @keyframes soon-spin { to { transform: rotate(360deg); } }
+  @keyframes soon-dot { 0%, 100% { opacity: .3; } 18% { opacity: 1; } }
+  @keyframes soon-shimmer { 0%, 25% { transform: translateX(-35%); } 75%, 100% { transform: translateX(35%); } }
+  @media (prefers-reduced-motion: reduce) { .soon i, .soon b, .soon::after { animation: none; } .soon b { opacity: 1; } .soon::after { display: none; } }
   @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr 1fr; } h1 { font-size: 44px; } .page { padding: 28px 16px 60px; } }
 </style>
 </head>
@@ -45,7 +54,6 @@
   </header>
 
   <div class="stats">
-    <div class="stat"><b>&lt;10 min</b><span>trade booking, down from 2 hours</span></div>
     <div class="stat"><b>1st of 20</b><span>Mako market-making competition</span></div>
     <div class="stat"><b>1.37</b><span>Sharpe ratio, G-Research strategy</span></div>
     <div class="stat"><b>70/70</b><span>A-level CS NEA</span></div>
@@ -62,7 +70,7 @@
   <div class="card">
     <div class="row"><h3>Goldman Sachs</h3><span class="date">Sep 2026 – Present · London</span></div>
     <p class="role">Software Engineering Degree Apprentice, Equity Derivatives Structured Products</p>
-    <ul><li>Developed an automated intraday booking system, reducing the time for Trading to book trades from 2 hours to under 10 minutes.</li></ul>
+    <ul><li>Working in Equity Derivatives Structured Products Technology<br /><span class="soon" role="status"><i></i>more to come soon<b>.</b><b>.</b><b>.</b></span></li></ul>
     <div class="tags"><span>Java</span><span>Slang</span></div>
   </div>
   <div class="card">

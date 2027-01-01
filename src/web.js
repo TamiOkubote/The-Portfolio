@@ -228,6 +228,7 @@ export function createWeb({ canvas, wrap, labelsEl, panel, chipsEl, btnWander, b
       ${n.role ? `<p class="role">${n.role}</p>` : ''}
       ${n.stat ? `<div class="stat"><b>${n.stat}</b><span>${n.statLabel}</span></div>` : ''}
       ${n.points ? `<ul>${n.points.map((p) => `<li>${p}</li>`).join('')}</ul>` : ''}
+      ${n.soon ? '<p><span class="soon" role="status"><i></i>more to come soon<b>.</b><b>.</b><b>.</b></span></p>' : ''}
       ${n.link ? `<p><a class="ext" href="${n.link}" target="_blank" rel="noopener">View on GitHub ↗</a></p>` : ''}
       <p class="eyebrow threads-h">${th.length} threads</p>
       <div class="threads">${th.map((t) => `<button type="button" data-i="${t.i}"><i style="background:${CATS[t.n.cat].color}"></i><span><b>${t.n.title}</b><em>${t.why}</em></span></button>`).join('')}</div>`;
