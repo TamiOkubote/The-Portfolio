@@ -5,8 +5,21 @@ import { STATUS, readPage, putStrip, stripUrl, dropStrip } from './planner.js';
 // what was done, and a summary label for every month that has ended. Entries are kept in this
 // browser's localStorage only.
 const KEY = 'tami-calendar-v1', GOALS = 'tami-goals-v1', YEAR = 2027;
+const SEED_KEY = 'tami-goals-seeded-2027';
 // goals offered when none have been chosen: name and target
 const IDEAS = [['Neetcode problems', 250], ['Hackathons won', 1], ['Hackathons completed', 6]];
+const RESOLUTIONS = [
+  { n: 'Neetcode problems', t: 250, text: 'Complete and understand all 250 Neetcode Problems' },
+  { n: 'Hackathons', t: 6, text: 'Do 6 hackathons, including 1 abroad' },
+  { n: 'Hackathon wins', t: 1, text: 'Win 1 hackathon' },
+  { n: 'Courses', t: 2, text: 'Complete AI Engineering and Computer Architecture courses' },
+  { n: '1:1 average', t: 2, text: 'Average 1:1 in the first year of university and for the first term of the second year' },
+  { n: 'Books', t: 5, text: 'Finish reading 5 books' },
+  { n: 'Advent of Code puzzles', t: 12, text: 'Attempt all Advent of Code questions' },
+  { n: 'Personal project', t: 1, text: 'Complete and present 1 personal project (outside of university and hackathons)' },
+  { n: 'Research', t: 1, text: "Conduct some form of research, whether it's a guided program, or university research" },
+  { n: 'Equity derivatives', t: 1, text: 'Learn up about equity derivatives and option theory' },
+];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // kinds of activity: code, name and a care-label style symbol (24 x 24, stroked)
@@ -108,6 +121,24 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   const saveGoals = () => { try { localStorage.setItem(GOALS, JSON.stringify(goals)); } catch { note = 'This browser would not save that change.'; loadGoals(); } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
   let today = now(), note = '', countedMessage = '', menuBump = null, menuTimer = 0, fresh = false, formDay = null; // formDay: the day the shown entry form belongs to
+  const seedGoals = () => {
+    try {
+      if (localStorage.getItem(SEED_KEY)) return;
+      let changed = false;
+      RESOLUTIONS.forEach((resolution) => {
+        const existing = goals.find((g) => g.n.toLowerCase() === resolution.n.toLowerCase());
+        if (existing) {
+          if (existing.text !== resolution.text) { existing.text = resolution.text; changed = true; }
+        } else {
+          goals.push({ n: resolution.n, t: resolution.t, c: 0, text: resolution.text });
+          changed = true;
+        }
+      });
+      if (changed) localStorage.setItem(GOALS, JSON.stringify(goals));
+      localStorage.setItem(SEED_KEY, '1');
+    } catch {}
+  };
+  seedGoals();
   let view = { y: Math.max(today.getFullYear(), YEAR), m: today.getFullYear() < YEAR ? 0 : today.getMonth() }, open = null; // open: { day } or { summary: true }
   let stage = 'home'; // the overview, the year's 'folders', or one 'month'
   const todayIso = () => iso(today.getFullYear(), today.getMonth(), today.getDate());
@@ -172,25 +203,49 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   function overview() {
     const { y } = view, all = goals.length ? goals.reduce((a, g) => a + share(g), 0) / goals.length : 0;
     const met = goals.filter((g) => g.c >= g.t).length;
-    const objectiveTiles = goals.map((g) => {
-      const previous = shown.get(g.n) ?? 0, bumped = shownInitialized && g.c > previous, from = bumped ? previous : g.c;
+    const goalBumps = new Map();
+    goals.forEach((g) => {
+      const previous = shown.get(g.n) ?? 0, bumped = shownInitialized && g.c > previous;
+      const from = bumped ? previous : g.c;
+      goalBumps.set(g.n, { from, bumped, diff: g.c - from });
       shown.set(g.n, g.c);
-      const last = g.last;
-      const on = last ? (() => {
-        const [ly, lm, ld] = last.d.split('-').map(Number);
-        const fullText = String(last.t || ''), text = fullText.slice(0, 40);
-        return `<p class="ov-last">+${last.a} on ${ld} ${MONTHS[lm - 1].slice(0, 3)}${text ? ` · ${esc(text)}${fullText.length > 40 ? '…' : ''}` : ''}</p>`;
-      })() : '';
+    });
+    shownInitialized = true;
+    const lastLine = (last) => {
+      if (!last) return '';
+      const [, lm, ld] = last.d.split('-').map(Number);
+      const fullText = String(last.t || ''), text = fullText.slice(0, 40);
+      return `<p class="ov-last">+${last.a} on ${ld} ${MONTHS[lm - 1].slice(0, 3)}${text ? ` · ${esc(text)}${fullText.length > 40 ? '…' : ''}` : ''}</p>`;
+    };
+    const objectiveTiles = goals.map((g) => {
+      const { from, bumped, diff } = goalBumps.get(g.n);
       return `<article class="ov-tile${g.c >= g.t ? ' is-met' : ''}${bumped ? ' is-bumped' : ''}"${bumped ? ` data-from="${from}" data-to="${g.c}" data-diff="${g.c - from}"` : ''}>
-        <div class="ov-measure"><b class="ov-count">${from}</b><span>/${g.t}</span>${bumped ? `<i>+${g.c - from}</i>` : ''}</div>
+        <div class="ov-measure"><b class="ov-count">${from}</b><span>/${g.t}</span>${bumped ? `<i>+${diff}</i>` : ''}</div>
         <p class="ov-name">${esc(g.n)}</p><div class="goal-bar"><i style="width:${(share(g) * 100).toFixed(1)}%"></i></div>
-        ${g.c >= g.t ? '<p class="ov-state">Completed</p>' : ''}${on}
+        ${g.c >= g.t ? '<p class="ov-state">Completed</p>' : ''}${lastLine(g.last)}
       </article>`;
     }).join('');
-    shownInitialized = true;
     const objectives = goals.length
       ? `<div class="ov-obj"><h4>Objectives · ${met} of ${goals.length} completed</h4><div class="ov-obj-list">${objectiveTiles}</div></div>`
       : '<div class="ov-obj ov-obj-empty"><p>No objectives yet</p><button type="button" data-goal-new>+ Add an objective</button></div>';
+    const resolutionRows = goals.map((g, index) => {
+      const { from, bumped, diff } = goalBumps.get(g.n), completed = g.c >= g.t;
+      const text = typeof g.text === 'string' && g.text.trim() ? g.text : g.n;
+      return `<li class="ov-resolution${completed ? ' is-met' : ''}${bumped ? ' is-bumped' : ''}"${bumped ? ` data-from="${from}" data-to="${g.c}" data-diff="${diff}"` : ''}>
+        <span class="ov-resolution-number">${index + 1}</span>
+        <div class="ov-resolution-copy">
+          <div class="ov-resolution-top"><p class="ov-resolution-text">${esc(text)}</p>
+            <div class="ov-resolution-measure"><span><b class="ov-count">${from}</b> / ${g.t}</span>${bumped ? `<i>+${diff}</i>` : ''}${completed ? '<strong class="ov-resolution-done">✓ Done</strong>' : ''}</div>
+          </div>
+          <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${g.t}" aria-valuenow="${Math.min(g.c, g.t)}" aria-label="${esc(g.n)}"><i style="width:${(share(g) * 100).toFixed(1)}%"></i></div>
+          ${lastLine(g.last)}
+        </div>
+      </li>`;
+    }).join('');
+    const resolutions = win('2027 goals', `<div class="ov-resolutions">
+      <div class="ov-resolutions-head"><h3>2027 goals</h3><span>${met} of ${goals.length} done</span><button type="button" data-goals-editor>Edit goals</button></div>
+      ${resolutionRows ? `<ol class="ov-resolution-list">${resolutionRows}</ol>` : '<p class="goal-none">No goals yet</p>'}
+    </div>`, 'os-resolutions');
     const monthData = MONTHS.map((name, m) => {
       const days = monthEntries(y, m), entries = datedEntries(days, y, m);
       return { name, m, days, entries, count: entries.length };
@@ -214,7 +269,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     const monthRows = monthData.map(({ name, m, entries, count }) => `<button type="button" class="os-sum-row" data-month="${m}"><b>${name}</b><span>${future(m) && !count ? 'Not yet begun' : brief(entries)}</span></button>`).join('');
     return goalsWin() + win(`${y} · Year at a glance`, `<div class="ov-hero"><div><h3 class="ov-year">${y}<i>.</i></h3><p>${yearEntries.length} ${yearEntries.length === 1 ? 'thing' : 'things'} logged on ${active} ${active === 1 ? 'day' : 'days'}</p><p class="ov-sum">${yearSummary}</p>
         <div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav" data-go="0">Today</button><button type="button" class="cal-nav" data-folders>Months</button></div></div><div class="ov-summit">${objectives}${mountain(all)}</div></div>
-      <div class="yr">${rows}</div>
+      ${resolutions}<div class="yr">${rows}</div>
       <p class="cal-key" aria-hidden="true">Less${HEAT.map((t, i) => `<i data-heat="${i}" title="${t}"></i>`).join('')}More</p>`, 'os-year')
       + win(`${y} · Month by month`, `<div class="os-sum-list">${monthRows}</div>`, 'os-sum');
   }
@@ -360,8 +415,8 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     const objectiveSelect = root.querySelector('.lb-add select[name="g"]'), amountInput = root.querySelector('.lb-add input[name="a"]');
     if (objectiveSelect) { objectiveSelect.value = objective; amountInput.value = amount; amountInput.disabled = !objectiveSelect.value; root.querySelector('.lb-add').dataset.goalTouched = objectiveTouched ? '1' : ''; }
     if (root.querySelector('.ov-obj-list')) {
-      root.querySelectorAll('.ov-tile.is-bumped').forEach((tile) => {
-        const count = tile.querySelector('.ov-count'), from = +tile.dataset.from, to = +tile.dataset.to, start = performance.now();
+      root.querySelectorAll('.ov-tile.is-bumped, .ov-resolution.is-bumped').forEach((item) => {
+        const count = item.querySelector('.ov-count'), from = +item.dataset.from, to = +item.dataset.to, start = performance.now();
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) { count.textContent = to; return; }
         const tick = (now) => {
           const progress = Math.min(1, (now - start) / 700), eased = 1 - (1 - progress) ** 3;
@@ -517,6 +572,13 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     else if ('goalNew' in b.dataset) { editing = 'new'; render('.goal-form input'); }
     else if ('goalCancel' in b.dataset) { const at = editing; editing = null; render(at === 'new' ? '[data-goal-new]' : `[data-goal-edit="${at}"]`); }
     else if (b.dataset.goalEdit) { editing = +b.dataset.goalEdit; render('.goal-form input'); }
+    else if ('goalsEditor' in b.dataset) {
+      const editor = root.querySelector('.os-goals');
+      if (editor) {
+        editor.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        (editor.querySelector('[data-goal-edit]') || editor.querySelector('[data-goal-new]'))?.focus({ preventScroll: true });
+      }
+    }
     else if (b.dataset.goalIdea || b.dataset.goalStep || b.dataset.goalDel) {
       // found again by name after re-reading, so a change made in another tab is not overwritten
       const i = +(b.dataset.i ?? b.dataset.goalDel), was = goals[i];
