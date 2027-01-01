@@ -142,7 +142,8 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     writeQueue = writeQueue.catch(() => {}).then(async () => {
       let updatedElsewhere = false;
       for (const id of [...pendingStrips]) {
-        if (await uploadStrip(id)) clearPendingStrip(id);
+        const uploaded = await uploadStrip(id);
+        if (uploaded || uploaded === null) clearPendingStrip(id);
       }
       if (pendingDrops.size && !pendingKeys.has('calendar')) await processDrops();
       if (checkRemote.size) {
@@ -706,11 +707,11 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
           }
           add.push(entry);
         }
-      } catch { kept.forEach(dropStrip); msg.textContent = 'This browser would not keep the pictures of the handwriting. Type each task out and add again.'; return; } finally { adding = false; }
+      } catch { kept.forEach((id) => { clearPendingStrip(id); void dropStrip(id); }); msg.textContent = 'This browser would not keep the pictures of the handwriting. Type each task out and add again.'; return; } finally { adding = false; }
       load();
       (data[to] ||= []).push(...add);
       save();
-      if (note) { kept.forEach(dropStrip); msg.textContent = note; note = ''; return; }
+      if (note) { kept.forEach((id) => { clearPendingStrip(id); void dropStrip(id); }); msg.textContent = note; note = ''; return; }
       const [y, m] = to.split('-').map(Number);
       view = { y, m: m - 1 }; open = { day: to }; stage = 'month';
       close(); render(`[data-day="${to}"]`);
