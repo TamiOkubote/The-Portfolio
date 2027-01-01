@@ -32,7 +32,7 @@ export function createIntro({ canvas, section, els, opening }) {
   scene.fog = new THREE.Fog('#06070c', 30, 120);
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
 
-  const story = NODES.filter((n) => n.cat !== 'skill' && n.cat !== 'theme');
+  const story = NODES.filter((n) => n.cat === 'work');
   const featured = NODES.filter((n) => n.featured).sort((a, b) => a.featured - b.featured);
   const texCache = new Map();
   const tex = (i) => {

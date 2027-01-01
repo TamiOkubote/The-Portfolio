@@ -37,6 +37,13 @@ function fitTitle(ctx, text, maxW, maxLines, start, min) {
   }
 }
 
+function fitLine(ctx, text, maxW) {
+  const chars = Array.from(text);
+  if (ctx.measureText(text).width <= maxW) return text;
+  while (chars.length && ctx.measureText(chars.join('') + '…').width > maxW) chars.pop();
+  return chars.join('') + '…';
+}
+
 function texture(canvas) {
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -56,41 +63,23 @@ export function tileTexture(node, variant) {
   const layout = variant % 3;
 
   ctx.textBaseline = 'alphabetic';
-  // top bar
   ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(44, 46, 9, 0, 7); ctx.fill();
   ctx.fillStyle = pal.mute; ctx.font = `600 19px ${SANS}`;
-  ctx.fillText(CATS[node.cat].label.toUpperCase(), 64, 53);
-  if (node.date) { ctx.textAlign = 'right'; ctx.fillText(node.date, W - 36, 53); ctx.textAlign = 'left'; }
+  ctx.textAlign = 'right';
+  ctx.fillText(node.date || '', W - 36, 53, W - 92);
+  ctx.textAlign = 'left';
 
-  if (layout === 1 && node.stat) {
-    ctx.fillStyle = pal.fg;
-    let s = 190; ctx.font = `${s}px ${SERIF}`;
-    while (ctx.measureText(node.stat).width > W - 72 && s > 60) { s -= 8; ctx.font = `${s}px ${SERIF}`; }
-    ctx.fillText(node.stat, 36, 245);
+  const titleY = layout === 1 ? 220 : 150;
+  const { size, lines } = fitTitle(ctx, node.title, W - 72, 2, 104, 52);
+  ctx.fillStyle = pal.fg;
+  lines.forEach((line, i) => ctx.fillText(line, 36, titleY + i * size * 0.98));
+  if (node.role) {
+    const roleY = titleY + (lines.length - 1) * size * 0.98 + 44;
     ctx.fillStyle = pal.mute; ctx.font = `500 22px ${SANS}`;
-    ctx.fillText(node.statLabel || '', 38, 288);
-    ctx.fillStyle = pal.fg; ctx.font = `600 26px ${SANS}`;
-    ctx.fillText(node.title, 38, H - 40);
-  } else {
-    const { size, lines } = fitTitle(ctx, node.title, W - 72, 2, 104, 52);
-    ctx.fillStyle = pal.fg;
-    lines.forEach((l, i) => ctx.fillText(l, 36, 150 + i * size * 0.98));
-    const y = 150 + (lines.length - 1) * size * 0.98 + 44;
-    if (node.role) {
-      ctx.fillStyle = pal.mute; ctx.font = `500 22px ${SANS}`;
-      wrap(ctx, node.role, W - 76).slice(0, 2).forEach((l, i) => ctx.fillText(l, 38, y + i * 30));
-    }
-    if (layout === 2) {
-      ctx.fillStyle = accent; ctx.fillRect(0, H - 14, W, 14);
-    }
-    if (node.stat) {
-      ctx.fillStyle = pal.fg; ctx.font = `64px ${SERIF}`;
-      ctx.fillText(node.stat, 36, H - 40);
-      const sw = ctx.measureText(node.stat).width;
-      ctx.fillStyle = pal.mute; ctx.font = `500 19px ${SANS}`;
-      const lab = wrap(ctx, node.statLabel || '', W - sw - 100)[0] || '';
-      ctx.fillText(lab, 36 + sw + 18, H - 46);
-    }
+    ctx.fillText(fitLine(ctx, node.role, W - 76), 38, roleY);
+  }
+  if (layout === 2) {
+    ctx.fillStyle = accent; ctx.fillRect(0, H - 14, W, 14);
   }
   return texture(c);
 }
@@ -115,15 +104,29 @@ export function featureTexture(node) {
   ctx.fillStyle = '#2a2e3a'; ctx.font = `500 34px ${SANS}`;
   for (const l of wrap(ctx, node.role || '', 700).slice(0, 3)) { ctx.fillText(l, 72, y); y += 44; }
 
-  // stat block
-  ctx.fillStyle = '#0e1016'; ctx.fillRect(840, 150, 368, 300);
-  ctx.fillStyle = '#ffffff';
-  let s = 130; ctx.font = `${s}px ${SERIF}`;
-  while (ctx.measureText(node.stat).width > 310 && s > 40) { s -= 6; ctx.font = `${s}px ${SERIF}`; }
-  ctx.fillText(node.stat, 870, 310);
-  ctx.fillStyle = accent; ctx.fillRect(870, 340, 60, 6);
-  ctx.fillStyle = '#c9cede'; ctx.font = `500 24px ${SANS}`;
-  wrap(ctx, node.statLabel || '', 310).slice(0, 2).forEach((l, i) => ctx.fillText(l, 870, 388 + i * 32));
+  let drawSoon;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (node.stat) {
+    ctx.fillStyle = '#0e1016'; ctx.fillRect(840, 150, 368, 300);
+    ctx.fillStyle = '#ffffff';
+    let s = 130; ctx.font = `${s}px ${SERIF}`;
+    while (ctx.measureText(node.stat).width > 310 && s > 40) { s -= 6; ctx.font = `${s}px ${SERIF}`; }
+    ctx.fillText(node.stat, 870, 310);
+    ctx.fillStyle = accent; ctx.fillRect(870, 340, 60, 6);
+    ctx.fillStyle = '#c9cede'; ctx.font = `500 24px ${SANS}`;
+    wrap(ctx, node.statLabel || '', 310).slice(0, 2).forEach((line, i) => ctx.fillText(line, 870, 388 + i * 32));
+  } else if (node.soon) {
+    ctx.fillStyle = '#0e1016'; ctx.fillRect(840, 150, 368, 300);
+    ctx.fillStyle = '#ffffff'; ctx.font = `500 26px ${SANS}`;
+    wrap(ctx, (node.points || [])[0] || '', 310).slice(0, 3).forEach((line, i) => ctx.fillText(line, 870, 220 + i * 34));
+    ctx.fillStyle = accent; ctx.fillRect(870, 350, 60, 6);
+    drawSoon = (dots) => {
+      ctx.fillStyle = '#0e1016'; ctx.fillRect(858, 366, 338, 48);
+      ctx.fillStyle = '#ffffff'; ctx.font = `500 24px ${SANS}`;
+      ctx.fillText(`more to come soon${'.'.repeat(dots)}`, 870, 400);
+    };
+    drawSoon(reduced ? 3 : 1);
+  }
 
   // points
   y = Math.max(y + 44, 530);
@@ -136,7 +139,16 @@ export function featureTexture(node) {
     for (const l of wrap(ctx, p, W - 190).slice(0, 3)) { if (y > H - 30) break; ctx.fillText(l, 108, y); y += 44; }
     y += 20;
   }
-  return texture(c);
+  const tex = texture(c);
+  if (drawSoon && !reduced) {
+    let dots = 1;
+    setInterval(() => {
+      dots = dots % 3 + 1;
+      drawSoon(dots);
+      tex.needsUpdate = true;
+    }, 450);
+  }
+  return tex;
 }
 
 export function glowTexture() {

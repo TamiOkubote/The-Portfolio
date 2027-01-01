@@ -12,7 +12,9 @@ export function createOpener(root) {
   // it plays once, on arriving at the home page, and not for visitors who asked for less motion
   if (document.body.dataset.page !== 'intro' || matchMedia('(prefers-reduced-motion: reduce)').matches) { root.remove(); return; }
   const [first, ...rest] = PROFILE.name.toUpperCase().split(' ');
-  const story = NODES.filter((n) => n.featured).sort((a, b) => a.featured - b.featured).concat(NODES.filter((n) => !n.featured && n.cat !== 'skill' && n.cat !== 'theme')).slice(0, SPOTS.length);
+  const work = NODES.filter((n) => n.cat === 'work');
+  const story = work.filter((n) => n.featured).sort((a, b) => a.featured - b.featured)
+    .concat(work.filter((n) => !n.featured)).slice(0, SPOTS.length);
   root.innerHTML = `<canvas class="op-ascii"></canvas>
     <div class="op-word"><span>${first}</span><span>${rest.join(' ')}</span></div>
     <div class="op-cards">${story.map(() => '<div class="op-card"></div>').join('')}</div>`;
