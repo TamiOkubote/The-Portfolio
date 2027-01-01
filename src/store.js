@@ -12,20 +12,20 @@ if (import.meta.env.DEV && typeof window !== 'undefined') window.__calendarSupab
 
 export async function fetchState() {
   try {
-    const { data, error } = await client.from('calendar_state').select('key,value').in('key', ['calendar', 'goals']);
+    const { data, error } = await client.from('calendar_state').select('key,value,updated_at').in('key', ['calendar', 'goals']);
     if (error || !data) return null;
-    const state = { calendar: undefined, goals: undefined };
-    data.forEach(({ key, value }) => { state[key] = value; });
+    const state = { calendar: undefined, goals: undefined, updatedAt: { calendar: null, goals: null } };
+    data.forEach(({ key, value, updated_at }) => { state[key] = value; state.updatedAt[key] = updated_at; });
     return state;
   } catch {
     return null;
   }
 }
 
-export async function pushState(key, value) {
+export async function pushState(key, value, updatedAt = new Date().toISOString()) {
   try {
     const { error } = await client.from('calendar_state').upsert({
-      key, value, updated_at: new Date().toISOString(),
+      key, value, updated_at: updatedAt,
     }, { onConflict: 'key' });
     return !error;
   } catch {
