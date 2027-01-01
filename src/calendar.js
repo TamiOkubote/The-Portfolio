@@ -140,32 +140,39 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       for (const id of [...pendingStrips]) {
         if (await uploadStrip(id)) clearPendingStrip(id);
       }
-      for (const [key, value] of [...dirty]) {
-        if (key === 'calendar' && pendingStrips.size) continue;
-        if (checkRemote.has(key)) {
-          const state = await fetchState();
-          if (!state) continue;
-          const latest = state.updatedAt?.[key], seen = lastUpdatedAt[key];
-          if (latest && seen && Date.parse(latest) > Date.parse(seen) && dirty.get(key) === value) {
-            remoteState = state;
-            pendingKeys.delete(key); dirty.delete(key); checkRemote.delete(key); persistPending();
-            if (key === 'calendar') {
-              data = state.calendar && typeof state.calendar === 'object' && !Array.isArray(state.calendar) ? state.calendar : {};
-              if (state.calendar !== undefined) cacheRemote(KEY, state.calendar);
-            } else if (state.goals !== undefined) {
-              goals = validGoals(state.goals);
-              cacheRemote(GOALS, state.goals);
-              try { localStorage.setItem(SEED_KEY, '1'); } catch {}
-            }
-            lastUpdatedAt[key] = latest;
-            updatedElsewhere = true;
-            render();
-            continue;
-          }
-          if (dirty.get(key) !== value) continue;
-          checkRemote.delete(key);
-          if (latest) lastUpdatedAt[key] = latest;
+      if (checkRemote.size) {
+        const checking = new Map(dirty);
+        const state = await fetchState();
+        if (!state) {
+          saveStatus = 'Not saved — will retry';
+          updateSyncStatus();
+          return;
         }
+        const changedDuringCheck = dirty.size !== checking.size || [...checking].some(([key, value]) => dirty.get(key) !== value);
+        if (changedDuringCheck) return;
+        const stale = ['calendar', 'goals'].some((key) => {
+          const latest = state.updatedAt?.[key], seen = lastUpdatedAt[key];
+          return latest && (!seen || Date.parse(latest) > Date.parse(seen));
+        });
+        if (stale) {
+          adoptRemoteState(state, true);
+          for (const key of ['calendar', 'goals']) {
+            pendingKeys.delete(key);
+            dirty.delete(key);
+            checkRemote.delete(key);
+          }
+          persistPending();
+          updatedElsewhere = true;
+          render();
+        } else {
+          for (const key of ['calendar', 'goals']) {
+            if (state.updatedAt?.[key]) lastUpdatedAt[key] = state.updatedAt[key];
+            checkRemote.delete(key);
+          }
+        }
+      }
+      if (!updatedElsewhere) for (const [key, value] of [...dirty]) {
+        if (key === 'calendar' && pendingStrips.size) continue;
         const updatedAt = new Date().toISOString();
         const ok = await pushState(key, value, updatedAt);
         if (ok && dirty.get(key) === value) {
@@ -239,6 +246,22 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   seedGoals();
   for (const key of pendingKeys) dirty.set(key, JSON.parse(JSON.stringify(key === 'calendar' ? data : goals)));
   const cacheRemote = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+  const adoptRemoteState = (state, includePending = false) => {
+    remoteState = state;
+    remoteReady = true;
+    for (const key of ['calendar', 'goals']) lastUpdatedAt[key] = state.updatedAt?.[key] || lastUpdatedAt[key];
+    if (state.calendar !== undefined && (includePending || !pendingKeys.has('calendar'))) {
+      data = state.calendar && typeof state.calendar === 'object' && !Array.isArray(state.calendar) ? state.calendar : {};
+      cacheRemote(KEY, state.calendar);
+    }
+    if (state.goals !== undefined) {
+      try { localStorage.setItem(SEED_KEY, '1'); } catch {}
+      if (includePending || !pendingKeys.has('goals')) {
+        goals = validGoals(state.goals);
+        cacheRemote(GOALS, state.goals);
+      }
+    }
+  };
   let migratingOwner = false;
   const migrateOwner = async () => {
     if (!canEdit() || !remoteState || migratingOwner) return;
@@ -272,20 +295,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       render();
       return;
     }
-    remoteState = state;
-    remoteReady = true;
-    for (const key of ['calendar', 'goals']) lastUpdatedAt[key] = state.updatedAt?.[key] || lastUpdatedAt[key];
-    if (state.calendar !== undefined && !pendingKeys.has('calendar')) {
-      data = state.calendar && typeof state.calendar === 'object' && !Array.isArray(state.calendar) ? state.calendar : {};
-      cacheRemote(KEY, state.calendar);
-    }
-    if (state.goals !== undefined) {
-      try { localStorage.setItem(SEED_KEY, '1'); } catch {}
-    }
-    if (state.goals !== undefined && !pendingKeys.has('goals')) {
-      goals = validGoals(state.goals);
-      cacheRemote(GOALS, state.goals);
-    }
+    adoptRemoteState(state);
     render();
     if (ownerSession) await migrateOwner();
   };
