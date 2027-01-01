@@ -1,12 +1,25 @@
 import { reveal } from './pages.js';
-import { STATUS, readPage, putStrip, stripUrl, dropStrip } from './planner.js';
+import { STATUS, readPage, putStrip } from './planner.js';
+import { fetchState, pushState, sendLink, onOwner, signOut, uploadStrip, stripUrl, dropStrip, removeStripLocal, removeStripRemote } from './store.js';
+import { OWNER } from './config.js';
 
 // The calendar, laid out as a small desktop: an overview with the goals being worked towards and the year at a glance, a folder for each month, a month grid that tracks today, a clothing-label style page for each day listing
-// what was done, and a summary label for every month that has ended. Entries are kept in this
-// browser's localStorage only.
-const KEY = 'tami-calendar-v1', GOALS = 'tami-goals-v1', YEAR = 2027;
-// goals offered when none have been chosen: name and target
-const IDEAS = [['Neetcode problems', 250], ['Hackathons won', 1], ['Hackathons completed', 6]];
+// what was done, and a summary label for every month that has ended. Supabase is the source of truth;
+// localStorage keeps the last available copy for offline viewing.
+const KEY = 'tami-calendar-v1', GOALS = 'tami-goals-v1', SYNC_KEY = 'tami-sync-pending', YEAR = 2027;
+const SEED_KEY = 'tami-goals-seeded-2027';
+const RESOLUTIONS = [
+  { n: 'Neetcode problems', t: 250, text: 'Complete and understand all 250 Neetcode Problems' },
+  { n: 'Hackathons', t: 6, text: 'Do 6 hackathons, including 1 abroad' },
+  { n: 'Hackathon wins', t: 1, text: 'Win 1 hackathon' },
+  { n: 'Courses', t: 2, text: 'Complete AI Engineering and Computer Architecture courses' },
+  { n: '1:1 average', t: 2, text: 'Average 1:1 in the first year of university and for the first term of the second year' },
+  { n: 'Books', t: 5, text: 'Finish reading 5 books' },
+  { n: 'Advent of Code puzzles', t: 12, text: 'Attempt all Advent of Code questions' },
+  { n: 'Personal project', t: 1, text: 'Complete and present 1 personal project (outside of university and hackathons)' },
+  { n: 'Research', t: 1, text: "Conduct some form of research, whether it's a guided program, or university research" },
+  { n: 'Equity derivatives', t: 1, text: 'Learn up about equity derivatives and option theory' },
+];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // kinds of activity: code, name and a care-label style symbol (24 x 24, stroked)
@@ -89,12 +102,120 @@ function mountain(v) {
 
 export function createCalendar(root, { now = () => new Date() } = {}) {
   let data = {};
+  let goals = [], editing = null;
+  let today = now(), note = '', countedMessage = '', menuBump = null, menuTimer = 0, fresh = false, formDay = null;
+  let ownerSession = false, remoteReady = false, ownerOpen = false, ownerEmail = '', ownerMessage = '', saveStatus = '', remoteState = null;
+  let writeQueue = Promise.resolve();
+  const dirty = new Map();
+  const lastUpdatedAt = { calendar: null, goals: null };
+  let restoredPending = { keys: [], strips: [], drops: [] };
+  try {
+    const value = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}');
+    restoredPending = {
+      keys: Array.isArray(value.keys) ? value.keys.filter((key) => key === 'calendar' || key === 'goals') : [],
+      strips: Array.isArray(value.strips) ? value.strips.filter((id) => typeof id === 'string' && id) : [],
+      drops: Array.isArray(value.drops) ? value.drops.filter((id) => typeof id === 'string' && id) : [],
+    };
+  } catch { /* no pending local sync state */ }
+  const pendingKeys = new Set(restoredPending.keys);
+  const pendingStrips = new Set(restoredPending.strips);
+  const pendingDrops = new Set(restoredPending.drops);
+  const canEdit = () => ownerSession && remoteReady;
+  const hasPending = () => pendingKeys.size > 0 || pendingStrips.size > 0 || pendingDrops.size > 0;
+  const persistPending = () => {
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify({ keys: [...pendingKeys], strips: [...pendingStrips], drops: [...pendingDrops] })); } catch {}
+  };
+  const clearPendingKey = (key) => { pendingKeys.delete(key); dirty.delete(key); persistPending(); };
+  const clearPendingStrip = (id) => { pendingStrips.delete(id); persistPending(); };
+  const queueStrip = (id) => { if (id) { pendingStrips.add(id); persistPending(); } };
+  const clearPendingDrop = (id) => { pendingDrops.delete(id); persistPending(); };
+  const queueDrop = (id) => { if (id) { pendingDrops.add(id); persistPending(); } };
+  const updateSyncStatus = () => {
+    const status = root.querySelector('.os-sync-status');
+    if (status) status.textContent = saveStatus;
+  };
+  const persistDirty = () => {
+    if (!canEdit() || !hasPending()) return;
+    saveStatus = 'Saving…';
+    updateSyncStatus();
+    writeQueue = writeQueue.catch(() => {}).then(async () => {
+      if (!canEdit() || !hasPending()) return;
+      let updatedElsewhere = false;
+      for (const id of [...pendingStrips]) {
+        const uploaded = await uploadStrip(id);
+        if (uploaded || uploaded === null) clearPendingStrip(id);
+      }
+      if (pendingDrops.size && !pendingKeys.has('calendar')) await processDrops();
+      const checking = new Map(dirty);
+      const keysToPush = [...checking].filter(([key]) => key !== 'calendar' || !pendingStrips.size);
+      if (keysToPush.length) {
+        const state = await fetchState();
+        if (!state) {
+          saveStatus = 'Not saved — will retry';
+          updateSyncStatus();
+          return;
+        }
+        const changedDuringCheck = dirty.size !== checking.size || [...checking].some(([key, value]) => dirty.get(key) !== value);
+        if (changedDuringCheck) return;
+        const stale = ['calendar', 'goals'].some((key) => {
+          const latest = state.updatedAt?.[key], seen = lastUpdatedAt[key];
+          return latest && (!seen || Date.parse(latest) > Date.parse(seen));
+        });
+        if (stale) {
+          adoptRemoteState(state, true);
+          for (const key of ['calendar', 'goals']) {
+            pendingKeys.delete(key);
+            dirty.delete(key);
+          }
+          persistPending();
+          updatedElsewhere = true;
+          await processDrops();
+          render();
+        } else {
+          for (const key of ['calendar', 'goals']) {
+            if (state.updatedAt?.[key]) lastUpdatedAt[key] = state.updatedAt[key];
+          }
+        }
+      }
+      if (!updatedElsewhere) for (const [key, value] of keysToPush) {
+        if (dirty.get(key) !== value) continue;
+        const updatedAt = new Date().toISOString();
+        const ok = await pushState(key, value, updatedAt);
+        if (ok) {
+          lastUpdatedAt[key] = updatedAt;
+          if (remoteState) {
+            remoteState[key] = value;
+            remoteState.updatedAt ||= { calendar: null, goals: null };
+            remoteState.updatedAt[key] = updatedAt;
+          }
+          if (dirty.get(key) === value) {
+            clearPendingKey(key);
+            if (key === 'calendar') await processDrops();
+          }
+        }
+        if (!ok) break;
+      }
+      saveStatus = hasPending() ? 'Not saved — will retry' : updatedElsewhere ? 'Updated from another device — make your change again' : 'Saved';
+      updateSyncStatus();
+    }).catch(() => {
+      saveStatus = 'Not saved — will retry';
+      updateSyncStatus();
+    });
+  };
+  const queueState = (key, value) => {
+    if (!canEdit()) return;
+    dirty.set(key, JSON.parse(JSON.stringify(value)));
+    pendingKeys.add(key);
+    persistPending();
+    persistDirty();
+  };
   // read again before every change, so an edit made in another tab is not overwritten
   const load = () => { try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* keep what is in memory */ } };
   load();
-  let goals = [], editing = null; // editing: the goal being changed, 'new', or nothing
-  const loadGoals = () => { try { const g = JSON.parse(localStorage.getItem(GOALS)); goals = Array.isArray(g) ? g.filter((x) => x && typeof x.n === 'string' && x.t >= 1 && x.c >= 0) : []; } catch { /* keep what is in memory */ } };
+  const validGoals = (g) => Array.isArray(g) ? g.filter((x) => x && typeof x.n === 'string' && x.t >= 1 && x.c >= 0) : [];
+  const loadGoals = () => { try { goals = validGoals(JSON.parse(localStorage.getItem(GOALS))); } catch { /* keep what is in memory */ } };
   loadGoals();
+  // editing: the goal being changed, 'new', or nothing
   // the goal that was on screen, found again after re-reading: at its old place if it is still there, else by its values;
   // its count may have moved on in another tab, so name and target alone will do when nothing matches in full
   const same = (a, b) => a.n === b.n && a.t === b.t && a.c === b.c;
@@ -105,9 +226,93 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     const full = goals.findIndex((g) => same(g, was));
     return full >= 0 ? full : goals.findIndex((g) => named(g, was));
   };
-  const saveGoals = () => { try { localStorage.setItem(GOALS, JSON.stringify(goals)); } catch { note = 'This browser would not save that change.'; loadGoals(); } };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { note = 'This browser would not save that change.'; load(); } }; // show what is really stored
-  let today = now(), note = '', countedMessage = '', menuBump = null, menuTimer = 0, fresh = false, formDay = null; // formDay: the day the shown entry form belongs to
+  const saveGoals = () => {
+    try { localStorage.setItem(GOALS, JSON.stringify(goals)); queueState('goals', goals); }
+    catch { note = 'This browser would not save that change.'; loadGoals(); }
+  };
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); queueState('calendar', data); }
+    catch { note = 'This browser would not save that change.'; load(); }
+  }; // show what is really stored
+  const seedGoals = () => {
+    try {
+      if (localStorage.getItem(SEED_KEY)) return;
+      let changed = false;
+      RESOLUTIONS.forEach((resolution) => {
+        const existing = goals.find((g) => g.n.toLowerCase() === resolution.n.toLowerCase());
+        if (existing) {
+          if (existing.text !== resolution.text) { existing.text = resolution.text; changed = true; }
+        } else {
+          goals.push({ n: resolution.n, t: resolution.t, c: 0, text: resolution.text });
+          changed = true;
+        }
+      });
+      if (changed) localStorage.setItem(GOALS, JSON.stringify(goals));
+      localStorage.setItem(SEED_KEY, '1');
+    } catch {}
+  };
+  seedGoals();
+  for (const key of pendingKeys) dirty.set(key, JSON.parse(JSON.stringify(key === 'calendar' ? data : goals)));
+  const cacheRemote = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+  const adoptRemoteState = (state, includePending = false) => {
+    remoteState = state;
+    remoteReady = true;
+    for (const key of ['calendar', 'goals']) lastUpdatedAt[key] = state.updatedAt?.[key] || lastUpdatedAt[key];
+    if (state.calendar !== undefined && (includePending || !pendingKeys.has('calendar'))) {
+      data = state.calendar && typeof state.calendar === 'object' && !Array.isArray(state.calendar) ? state.calendar : {};
+      cacheRemote(KEY, state.calendar);
+    }
+    if (state.goals !== undefined) {
+      try { localStorage.setItem(SEED_KEY, '1'); } catch {}
+      if (includePending || !pendingKeys.has('goals')) {
+        goals = validGoals(state.goals);
+        cacheRemote(GOALS, state.goals);
+      }
+    }
+  };
+  const processDrops = async () => {
+    for (const id of [...pendingDrops]) {
+      const referenced = Object.values(data).some((entries) => Array.isArray(entries) && entries.some((entry) => entry && entry.i === id));
+      if (referenced || await removeStripRemote(id)) clearPendingDrop(id);
+    }
+  };
+  let migratingOwner = false;
+  const migrateOwner = async () => {
+    if (!canEdit() || !remoteState || migratingOwner) return;
+    migratingOwner = true;
+    try {
+      const ids = new Set(Object.values(data).flatMap((entries) => Array.isArray(entries) ? entries.map((entry) => entry && entry.i).filter(Boolean) : []));
+      await Promise.all([...ids].map(async (id) => {
+        const uploaded = await uploadStrip(id);
+        if (uploaded) clearPendingStrip(id);
+        else if (uploaded === false) queueStrip(id);
+      }));
+      if (remoteState.calendar === undefined) {
+        remoteState.calendar = JSON.parse(JSON.stringify(data));
+        queueState('calendar', data);
+      }
+      if (remoteState.goals === undefined) {
+        seedGoals();
+        remoteState.goals = JSON.parse(JSON.stringify(goals));
+        queueState('goals', goals);
+      }
+      persistDirty();
+    } finally {
+      migratingOwner = false;
+    }
+  };
+  const hydrateRemote = async () => {
+    const state = await fetchState();
+    if (state === null) {
+      remoteReady = false;
+      if (ownerSession && hasPending()) saveStatus = 'Not saved — will retry';
+      render();
+      return;
+    }
+    adoptRemoteState(state);
+    render();
+    if (ownerSession) await migrateOwner();
+  };
   let view = { y: Math.max(today.getFullYear(), YEAR), m: today.getFullYear() < YEAR ? 0 : today.getMonth() }, open = null; // open: { day } or { summary: true }
   let stage = 'home'; // the overview, the year's 'folders', or one 'month'
   const todayIso = () => iso(today.getFullYear(), today.getMonth(), today.getDate());
@@ -153,44 +358,66 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   };
 
   function goalForm(g, i) {
-    return `<form class="goal-form" data-i="${i}"><input name="n" type="text" maxlength="60" required placeholder="Goal, e.g. Neetcode problems" aria-label="Goal" value="${g ? esc(g.n) : ''}" list="goal-ideas" autocomplete="off" /><label>Done <input name="c" type="number" min="0" max="999999" step="1" required value="${g ? g.c : 0}" /></label><label>Target <input name="t" type="number" min="1" max="999999" step="1" required value="${g ? g.t : ''}" /></label><button type="submit">${g ? 'Save' : 'Add goal'}</button><button type="button" data-goal-cancel>Cancel</button></form>`;
+    return `<form class="goal-form" data-i="${i}"><input name="n" type="text" maxlength="60" required placeholder="Goal, e.g. Neetcode problems" aria-label="Goal" value="${g ? esc(g.n) : ''}" autocomplete="off" /><label>Done <input name="c" type="number" min="0" max="999999" step="1" required value="${g ? g.c : 0}" /></label><label>Target <input name="t" type="number" min="1" max="999999" step="1" required value="${g ? g.t : ''}" /></label><button type="submit">${g ? 'Save' : 'Add goal'}</button><button type="button" data-goal-cancel>Cancel</button></form>`;
   }
   function goalsWin() {
     const all = goals.length ? goals.reduce((a, g) => a + share(g), 0) / goals.length : 0, met = goals.filter((g) => g.c >= g.t).length;
-    const rows = goals.map((g, i) => editing === i ? `<li>${goalForm(g, i)}</li>` : `<li class="goal${g.c >= g.t ? ' is-met' : ''}">
+    const rows = goals.map((g, i) => canEdit() && editing === i ? `<li>${goalForm(g, i)}</li>` : `<li class="goal${g.c >= g.t ? ' is-met' : ''}">
       <p class="goal-name">${esc(g.n)}</p><p class="goal-count"><b>${g.c}</b>/${g.t}</p><p class="goal-pct">${pct(share(g))}</p>
       <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${g.t}" aria-valuenow="${Math.min(g.c, g.t)}" aria-label="${esc(g.n)}"><i style="width:${(share(g) * 100).toFixed(1)}%"></i></div>
       <p class="goal-state">${g.c >= g.t ? 'Completed' : g.c ? 'On the way' : 'Not started'}</p>
-      <div class="goal-act"><button type="button" data-goal-step="-1" data-i="${i}" aria-label="One fewer: ${esc(g.n)}" ${g.c ? '' : 'disabled'}>−</button><button type="button" data-goal-step="1" data-i="${i}" aria-label="One more: ${esc(g.n)}">+</button><button type="button" data-goal-edit="${i}" aria-label="Edit: ${esc(g.n)}">Edit</button><button type="button" data-goal-del="${i}" aria-label="Remove: ${esc(g.n)}">×</button></div></li>`).join('');
-    const ideas = IDEAS.filter(([n]) => !goals.some((g) => g.n.toLowerCase() === n.toLowerCase()));
+      ${canEdit() ? `<div class="goal-act"><button type="button" data-goal-step="-1" data-i="${i}" aria-label="One fewer: ${esc(g.n)}" ${g.c ? '' : 'disabled'}>−</button><button type="button" data-goal-step="1" data-i="${i}" aria-label="One more: ${esc(g.n)}">+</button><button type="button" data-goal-edit="${i}" aria-label="Edit: ${esc(g.n)}">Edit</button><button type="button" data-goal-del="${i}" aria-label="Remove: ${esc(g.n)}">×</button></div>` : ''}</li>`).join('');
     return win('Goals', `<div class="goal-head"><p class="goal-total"><b>${pct(all)}</b><span>${goals.length ? `${met} of ${goals.length} ${goals.length === 1 ? 'goal' : 'goals'} completed` : 'No goals chosen yet'}</span></p><div class="goal-bar is-all"><i style="width:${(all * 100).toFixed(1)}%"></i></div></div>
       ${rows ? `<ul class="goal-list">${rows}</ul>` : '<p class="goal-none">Choose what you are working towards. Each goal has a count and a target, and shows how far along it is.</p>'}
-      ${editing === 'new' ? goalForm(null, 'new') : `<div class="goal-new"><button type="button" data-goal-new>+ Add a goal</button>${ideas.map(([n, t]) => `<button type="button" class="goal-idea" data-goal-idea="${esc(n)}" data-t="${t}">${esc(n)} · 0/${t}</button>`).join('')}</div>`}
-      <datalist id="goal-ideas">${IDEAS.map(([n]) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+      ${canEdit() ? (editing === 'new' ? goalForm(null, 'new') : '<div class="goal-new"><button type="button" data-goal-new>+ Add a goal</button></div>') : ''}
       ${note ? `<p class="goal-none" role="alert">${note}</p>` : ''}`, 'os-goals');
   }
   function overview() {
     const { y } = view, all = goals.length ? goals.reduce((a, g) => a + share(g), 0) / goals.length : 0;
     const met = goals.filter((g) => g.c >= g.t).length;
-    const objectiveTiles = goals.map((g) => {
-      const previous = shown.get(g.n) ?? 0, bumped = shownInitialized && g.c > previous, from = bumped ? previous : g.c;
+    const goalBumps = new Map();
+    goals.forEach((g) => {
+      const previous = shown.get(g.n) ?? 0, bumped = shownInitialized && g.c > previous;
+      const from = bumped ? previous : g.c;
+      goalBumps.set(g.n, { from, bumped, diff: g.c - from });
       shown.set(g.n, g.c);
-      const last = g.last;
-      const on = last ? (() => {
-        const [ly, lm, ld] = last.d.split('-').map(Number);
-        const fullText = String(last.t || ''), text = fullText.slice(0, 40);
-        return `<p class="ov-last">+${last.a} on ${ld} ${MONTHS[lm - 1].slice(0, 3)}${text ? ` · ${esc(text)}${fullText.length > 40 ? '…' : ''}` : ''}</p>`;
-      })() : '';
+    });
+    shownInitialized = true;
+    const lastLine = (last) => {
+      if (!last) return '';
+      const [, lm, ld] = last.d.split('-').map(Number);
+      const fullText = String(last.t || ''), text = fullText.slice(0, 40);
+      return `<p class="ov-last">+${last.a} on ${ld} ${MONTHS[lm - 1].slice(0, 3)}${text ? ` · ${esc(text)}${fullText.length > 40 ? '…' : ''}` : ''}</p>`;
+    };
+    const objectiveTiles = goals.map((g) => {
+      const { from, bumped, diff } = goalBumps.get(g.n);
       return `<article class="ov-tile${g.c >= g.t ? ' is-met' : ''}${bumped ? ' is-bumped' : ''}"${bumped ? ` data-from="${from}" data-to="${g.c}" data-diff="${g.c - from}"` : ''}>
-        <div class="ov-measure"><b class="ov-count">${from}</b><span>/${g.t}</span>${bumped ? `<i>+${g.c - from}</i>` : ''}</div>
+        <div class="ov-measure"><b class="ov-count">${from}</b><span>/${g.t}</span>${bumped ? `<i>+${diff}</i>` : ''}</div>
         <p class="ov-name">${esc(g.n)}</p><div class="goal-bar"><i style="width:${(share(g) * 100).toFixed(1)}%"></i></div>
-        ${g.c >= g.t ? '<p class="ov-state">Completed</p>' : ''}${on}
+        ${g.c >= g.t ? '<p class="ov-state">Completed</p>' : ''}${lastLine(g.last)}
       </article>`;
     }).join('');
-    shownInitialized = true;
     const objectives = goals.length
       ? `<div class="ov-obj"><h4>Objectives · ${met} of ${goals.length} completed</h4><div class="ov-obj-list">${objectiveTiles}</div></div>`
-      : '<div class="ov-obj ov-obj-empty"><p>No objectives yet</p><button type="button" data-goal-new>+ Add an objective</button></div>';
+      : `<div class="ov-obj ov-obj-empty"><p>No objectives yet</p>${canEdit() ? '<button type="button" data-goal-new>+ Add an objective</button>' : ''}</div>`;
+    const resolutionRows = goals.map((g, index) => {
+      const { from, bumped, diff } = goalBumps.get(g.n), completed = g.c >= g.t;
+      const text = typeof g.text === 'string' && g.text.trim() ? g.text : g.n;
+      return `<li class="ov-resolution${completed ? ' is-met' : ''}${bumped ? ' is-bumped' : ''}"${bumped ? ` data-from="${from}" data-to="${g.c}" data-diff="${diff}"` : ''}>
+        <span class="ov-resolution-number">${index + 1}</span>
+        <div class="ov-resolution-copy">
+          <div class="ov-resolution-top"><p class="ov-resolution-text">${esc(text)}</p>
+            <div class="ov-resolution-measure"><span><b class="ov-count">${from}</b> / ${g.t}</span>${bumped ? `<i>+${diff}</i>` : ''}${completed ? '<strong class="ov-resolution-done">✓ Done</strong>' : ''}</div>
+          </div>
+          <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${g.t}" aria-valuenow="${Math.min(g.c, g.t)}" aria-label="${esc(g.n)}"><i style="width:${(share(g) * 100).toFixed(1)}%"></i></div>
+          ${lastLine(g.last)}
+        </div>
+      </li>`;
+    }).join('');
+    const resolutions = win('2027 goals', `<div class="ov-resolutions">
+      <div class="ov-resolutions-head"><h3>2027 goals</h3><span>${met} of ${goals.length} done</span>${canEdit() ? '<button type="button" data-goals-editor>Edit goals</button>' : ''}</div>
+      ${resolutionRows ? `<ol class="ov-resolution-list">${resolutionRows}</ol>` : '<p class="goal-none">No goals yet</p>'}
+    </div>`, 'os-resolutions');
     const monthData = MONTHS.map((name, m) => {
       const days = monthEntries(y, m), entries = datedEntries(days, y, m);
       return { name, m, days, entries, count: entries.length };
@@ -212,7 +439,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     });
     const future = (m) => y > today.getFullYear() || (y === today.getFullYear() && m > today.getMonth());
     const monthRows = monthData.map(({ name, m, entries, count }) => `<button type="button" class="os-sum-row" data-month="${m}"><b>${name}</b><span>${future(m) && !count ? 'Not yet begun' : brief(entries)}</span></button>`).join('');
-    return goalsWin() + win(`${y} · Year at a glance`, `<div class="ov-hero"><div><h3 class="ov-year">${y}<i>.</i></h3><p>${yearEntries.length} ${yearEntries.length === 1 ? 'thing' : 'things'} logged on ${active} ${active === 1 ? 'day' : 'days'}</p><p class="ov-sum">${yearSummary}</p>
+    return resolutions + goalsWin() + win(`${y} · Year at a glance`, `<div class="ov-hero"><div><h3 class="ov-year">${y}<i>.</i></h3><p>${yearEntries.length} ${yearEntries.length === 1 ? 'thing' : 'things'} logged on ${active} ${active === 1 ? 'day' : 'days'}</p><p class="ov-sum">${yearSummary}</p>
         <div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav" data-go="0">Today</button><button type="button" class="cal-nav" data-folders>Months</button></div></div><div class="ov-summit">${objectives}${mountain(all)}</div></div>
       <div class="yr">${rows}</div>
       <p class="cal-key" aria-hidden="true">Less${HEAT.map((t, i) => `<i data-heat="${i}" title="${t}"></i>`).join('')}More</p>`, 'os-year')
@@ -230,7 +457,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
         <span class="fd-cover"><span class="fd-top"><span>Tami Okubote</span><span>${y}</span></span><b>${name}</b><span class="fd-art">${coverArt(m)}</span><span class="fd-foot"><span>${state}</span><span>${total ? `${total} logged · ${days.length} ${days.length === 1 ? 'day' : 'days'}` : 'Nothing logged'}</span></span></span>
       </button>`;
     }).join('');
-    return `<div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><h3>${y}</h3><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button><button type="button" class="cal-nav" data-import>Import planner page</button></div><div class="folders">${items}</div>`;
+    return `<div class="cal-bar"><button type="button" class="cal-nav" data-year="-1" aria-label="Previous year">←</button><h3>${y}</h3><button type="button" class="cal-nav" data-year="1" aria-label="Next year">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button>${canEdit() ? '<button type="button" class="cal-nav" data-import>Import planner page</button>' : ''}</div><div class="folders">${items}</div>`;
   }
 
   function grid() {
@@ -259,7 +486,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     const summaryName = current ? `${MONTHS[m]} so far` : `${MONTHS[m]} summary`;
     const summaryNote = done ? `Everything logged in ${MONTHS[m]}, in one label.` : current ? `Everything logged in ${MONTHS[m]} so far.` : `Opens on 1 ${MONTHS[next.getMonth()]}, once ${MONTHS[m]} has ended.`;
     return `<div class="cal-month">
-      <div class="cal-bar"><button type="button" class="cal-nav" data-folders>← All months</button><button type="button" class="cal-nav" data-go="-1" aria-label="Previous month">←</button><button type="button" class="cal-nav" data-go="1" aria-label="Next month">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button><button type="button" class="cal-nav" data-import>Import planner page</button></div>
+      <div class="cal-bar"><button type="button" class="cal-nav" data-folders>← All months</button><button type="button" class="cal-nav" data-go="-1" aria-label="Previous month">←</button><button type="button" class="cal-nav" data-go="1" aria-label="Next month">→</button><button type="button" class="cal-nav cal-now" data-go="0">Today</button>${canEdit() ? '<button type="button" class="cal-nav" data-import>Import planner page</button>' : ''}</div>
       <h3>${total} ${total === 1 ? 'thing' : 'things'} logged in ${MONTHS[m]} ${y}</h3>
       <p class="cal-brief">${brief(entries)}</p>
       <div class="cal-card">
@@ -280,7 +507,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   function dayLabel(id) {
     const [y, m, d] = id.split('-').map(Number), list = data[id] || [], date = new Date(y, m - 1, d);
     // tasks from a planner page are grouped by how far they got; typed entries follow
-    const row = (e, i) => `<li><span>${pad(i + 1)}</span><span>${KINDS[e.k][0]}</span><span>${show(e)}</span><button type="button" data-del="${i}" aria-label="Remove: ${esc(name(e))}">×</button></li>`;
+    const row = (e, i) => `<li><span>${pad(i + 1)}</span><span>${KINDS[e.k][0]}</span><span>${show(e)}</span>${canEdit() ? `<button type="button" data-del="${i}" aria-label="Remove: ${esc(name(e))}">×</button>` : ''}</li>`;
     const marked = list.some((e) => e.s !== undefined);
     const rows = !marked ? `<ol class="lb-list">${list.map(row).join('')}</ol>` : [2, 1, 0, undefined].map((v) => {
       const part = list.map((e, i) => [e, i]).filter(([e]) => e.s === v);
@@ -289,9 +516,9 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     return `<article class="label" aria-label="${d} ${MONTHS[m - 1]} ${y}">
       ${head(`TO-${y}-${pad(m)}${pad(d)}<br />${DAYS[(date.getDay() + 6) % 7].toUpperCase()}${pad(list.length)}-`, [...MADE.slice(0, 6), `${d} ${MONTHS[m - 1]} ${y}${id === todayIso() ? ' · Today' : ''}`])}
       ${list.length ? rows : '<p class="lb-empty">Nothing logged for this day yet.</p>'}
-      <form class="lb-add"><select name="k" aria-label="Kind">${KINDS.map(([c, n], k) => `<option value="${k}">${c} ${n}</option>`).join('')}</select><input name="t" type="text" maxlength="140" placeholder="What did you do?" aria-label="What you did" autocomplete="off" required /><select name="g" aria-label="Counts towards"${goals.length ? '' : ' hidden'}><option value="">No objective</option>${goals.map((g) => `<option value="${esc(g.n)}">${esc(g.n)}</option>`).join('')}</select><input name="a" type="number" min="1" max="999" step="1" value="1" aria-label="How many"${goals.length ? '' : ' hidden'} disabled /><button type="submit">Add</button></form>
+      ${canEdit() ? `<form class="lb-add"><select name="k" aria-label="Kind">${KINDS.map(([c, n], k) => `<option value="${k}">${c} ${n}</option>`).join('')}</select><input name="t" type="text" maxlength="140" placeholder="What did you do?" aria-label="What you did" autocomplete="off" required /><select name="g" aria-label="Counts towards"${goals.length ? '' : ' hidden'}><option value="">No objective</option>${goals.map((g) => `<option value="${esc(g.n)}">${esc(g.n)}</option>`).join('')}</select><input name="a" type="number" min="1" max="999" step="1" value="1" aria-label="How many"${goals.length ? '' : ' hidden'} disabled /><button type="submit">Add</button></form>` : ''}
       ${countedMessage ? `<p class="lb-counted">${esc(countedMessage)}</p>` : ''}
-      <button type="button" class="lb-import" data-import>Import a planner page</button>
+      ${canEdit() ? '<button type="button" class="lb-import" data-import>Import a planner page</button>' : ''}
       ${note ? `<p class="lb-empty" role="alert">${note}</p>` : ''}
       ${care(new Set(list.map((e) => e.k)))}
       ${foot()}
@@ -350,9 +577,13 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     const app = (attr, name, on, path) => `<button type="button" ${attr} class="${on ? 'is-on' : ''}" title="${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg><span>${name}</span></button>`;
     const met = goals.filter((g) => g.c >= g.t).length;
     const bump = menuBump && menuBump.until > Date.now() ? `<span class="os-obj-bump">+${menuBump.a} ${esc(menuBump.n)} → ${menuBump.c}/${menuBump.t}</span>` : '';
-    root.innerHTML = `<div class="os"><div class="os-menu"><b>Tami OS</b><span>Calendar</span><span class="os-obj">Objectives ${met}/${goals.length}</span>${bump}<span class="os-date">${DAYS[(today.getDay() + 6) % 7]} ${today.getDate()} ${MONTHS[today.getMonth()].slice(0, 3)} ${today.getFullYear()}</span></div>
+    const ownerControls = ownerSession
+      ? `<span class="os-owner-label">${canEdit() ? 'Editing as owner ·' : 'Owner signed in · read-only'}</span><button type="button" class="os-owner-signout" data-owner-signout>Sign out</button><span class="os-sync-status" aria-live="polite">${esc(saveStatus)}</span>`
+      : `<div class="os-auth"><button type="button" data-owner-open>Owner sign in</button>${ownerOpen ? `<div class="os-owner-popover"><form class="os-owner-form"><label>Email <input type="email" name="email" autocomplete="email" required value="${esc(ownerEmail)}" /></label><button type="submit">Email me a link</button>${ownerMessage ? `<p role="status">${esc(ownerMessage)}</p>` : ''}</form></div>` : ''}</div>`;
+    const importApp = canEdit() ? app('data-import', 'Import', false, '<path d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"/>') : '';
+    root.innerHTML = `<div class="os"><div class="os-menu"><b>Tami OS</b><span>Calendar</span><span class="os-obj">Objectives ${met}/${goals.length}</span>${bump}<span class="os-date">${DAYS[(today.getDay() + 6) % 7]} ${today.getDate()} ${MONTHS[today.getMonth()].slice(0, 3)} ${today.getFullYear()}</span>${ownerControls}</div>
       <div class="os-desk" data-stage="${stage}">${desk}</div>
-      <nav class="os-dock" aria-label="Calendar views">${app('data-home', 'Overview', stage === 'home', '<path d="M3 20l6-10 4 6 3-4 5 8z"/><circle cx="17" cy="6" r="2"/>')}${app('data-folders', 'Months', stage === 'folders', '<path d="M3 6h6l2 3h10v10H3z"/>')}${app('data-go="0"', 'Today', stage === 'month', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>')}${app('data-import', 'Import', false, '<path d="M12 4v11m0 0l-4-4m4 4l4-4M4 20h16"/>')}</nav></div>`;
+      <nav class="os-dock" aria-label="Calendar views">${app('data-home', 'Overview', stage === 'home', '<path d="M3 20l6-10 4 6 3-4 5 8z"/><circle cx="17" cy="6" r="2"/>')}${app('data-folders', 'Months', stage === 'folders', '<path d="M3 6h6l2 3h10v10H3z"/>')}${app('data-go="0"', 'Today', stage === 'month', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>')}${importApp}</nav></div>`;
     note = ''; countedMessage = '';
     const sel = root.querySelector('.lb-add select[name="k"]'); if (sel && kind) sel.value = kind;
     const nextDraftInput = root.querySelector('.lb-add input[name="t"]');
@@ -360,8 +591,8 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     const objectiveSelect = root.querySelector('.lb-add select[name="g"]'), amountInput = root.querySelector('.lb-add input[name="a"]');
     if (objectiveSelect) { objectiveSelect.value = objective; amountInput.value = amount; amountInput.disabled = !objectiveSelect.value; root.querySelector('.lb-add').dataset.goalTouched = objectiveTouched ? '1' : ''; }
     if (root.querySelector('.ov-obj-list')) {
-      root.querySelectorAll('.ov-tile.is-bumped').forEach((tile) => {
-        const count = tile.querySelector('.ov-count'), from = +tile.dataset.from, to = +tile.dataset.to, start = performance.now();
+      root.querySelectorAll('.ov-tile.is-bumped, .ov-resolution.is-bumped').forEach((item) => {
+        const count = item.querySelector('.ov-count'), from = +item.dataset.from, to = +item.dataset.to, start = performance.now();
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) { count.textContent = to; return; }
         const tick = (now) => {
           const progress = Math.min(1, (now - start) / 700), eased = 1 - (1 - progress) ** 3;
@@ -385,6 +616,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
 
   // ---- a planner page, from a photo or the camera, cut into tasks to add to a day
   function openImport(day, back) {
+    if (!canEdit()) return;
     const box = document.createElement('div');
     box.className = 'cal-import'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Import a planner page');
     box.innerHTML = `<div class="ci-box">
@@ -460,6 +692,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!canEdit()) { close(); return; }
       const to = form.elements.day.value, k = +form.elements.k.value; if (!to || adding) return;
       const add = [], kept = [];
       adding = true; // a second press while the pictures are still being kept must not add the tasks again
@@ -467,14 +700,18 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
         for (const [i, li] of [...list.children].entries()) {
           if (!li.querySelector('input[type=checkbox]').checked) continue;
           const t = li.querySelector('input[type=text]').value.trim(), entry = { t, k, s: +li.querySelector('select').value };
-          if (!t) { entry.i = await putStrip(tasks[i].strip); kept.push(entry.i); }
+          if (!t) {
+            entry.i = await putStrip(tasks[i].strip);
+            kept.push(entry.i);
+            if (await uploadStrip(entry.i) === false) queueStrip(entry.i);
+          }
           add.push(entry);
         }
-      } catch { kept.forEach(dropStrip); msg.textContent = 'This browser would not keep the pictures of the handwriting. Type each task out and add again.'; return; } finally { adding = false; }
+      } catch { kept.forEach((id) => { clearPendingStrip(id); void dropStrip(id); }); msg.textContent = 'This browser would not keep the pictures of the handwriting. Type each task out and add again.'; return; } finally { adding = false; }
       load();
       (data[to] ||= []).push(...add);
       save();
-      if (note) { kept.forEach(dropStrip); msg.textContent = note; note = ''; return; }
+      if (note) { kept.forEach((id) => { clearPendingStrip(id); void dropStrip(id); }); msg.textContent = note; note = ''; return; }
       const [y, m] = to.split('-').map(Number);
       view = { y, m: m - 1 }; open = { day: to }; stage = 'month';
       close(); render(`[data-day="${to}"]`);
@@ -508,6 +745,9 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   });
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || !root.contains(b)) return;
+    if ('ownerOpen' in b.dataset) { ownerOpen = !ownerOpen; ownerMessage = ''; render(ownerOpen ? '.os-owner-form input' : undefined); return; }
+    if ('ownerSignout' in b.dataset) { void signOut(); return; }
+    if (!canEdit() && ('goalNew' in b.dataset || 'goalEdit' in b.dataset || 'goalCancel' in b.dataset || 'goalStep' in b.dataset || 'goalDel' in b.dataset || 'goalsEditor' in b.dataset || 'import' in b.dataset || b.dataset.del !== undefined)) return;
     if (b.dataset.go !== undefined) {
       const g = +b.dataset.go, d = g ? new Date(view.y, view.m + g, 1) : today, was = stage;
       view = { y: d.getFullYear(), m: d.getMonth() }; open = g ? null : { day: todayIso() }; stage = 'month';
@@ -517,14 +757,20 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
     else if ('goalNew' in b.dataset) { editing = 'new'; render('.goal-form input'); }
     else if ('goalCancel' in b.dataset) { const at = editing; editing = null; render(at === 'new' ? '[data-goal-new]' : `[data-goal-edit="${at}"]`); }
     else if (b.dataset.goalEdit) { editing = +b.dataset.goalEdit; render('.goal-form input'); }
-    else if (b.dataset.goalIdea || b.dataset.goalStep || b.dataset.goalDel) {
+    else if ('goalsEditor' in b.dataset) {
+      const editor = root.querySelector('.os-goals');
+      if (editor) {
+        editor.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        (editor.querySelector('[data-goal-edit]') || editor.querySelector('[data-goal-new]'))?.focus({ preventScroll: true });
+      }
+    }
+    else if (b.dataset.goalStep !== undefined || b.dataset.goalDel !== undefined) {
       // found again by name after re-reading, so a change made in another tab is not overwritten
       const i = +(b.dataset.i ?? b.dataset.goalDel), was = goals[i];
       loadGoals();
       const at = whereIs(was, i);
       let focus = '[data-goal-new]';
-      if (b.dataset.goalIdea) { if (!goals.some((g) => g.n === b.dataset.goalIdea)) goals.push({ n: b.dataset.goalIdea, c: 0, t: +b.dataset.t }); }
-      else if (at >= 0 && b.dataset.goalDel) {
+      if (at >= 0 && b.dataset.goalDel !== undefined) {
         const removed = goals[at].n;
         goals.splice(at, 1);
         load();
@@ -560,7 +806,7 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       const list = data[open.day] || [], at = list.findIndex((x) => gone && x.t === gone.t && x.k === gone.k && x.i === gone.i && x.s === gone.s && x.g === gone.g && x.a === gone.a);
       if (at >= 0) {
         list.splice(at, 1);
-        if (gone.i) dropStrip(gone.i);
+        if (gone.i) { clearPendingStrip(gone.i); void removeStripLocal(gone.i); queueDrop(gone.i); }
         if (gone.g) {
           const goal = goals.find((g) => g.n === gone.g);
           if (goal) goal.c = Math.max(0, goal.c - (gone.a || 1));
@@ -571,8 +817,21 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
       save(); render('.lb-add input');
     }
   });
-  root.addEventListener('submit', (e) => {
+  root.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (e.target.classList.contains('os-owner-form')) {
+      const email = String(new FormData(e.target).get('email') || '').trim();
+      ownerEmail = email;
+      if (email.toLowerCase() !== OWNER.toLowerCase()) {
+        ownerMessage = 'Only the site owner can sign in';
+        render('.os-owner-form input');
+        return;
+      }
+      ownerMessage = await sendLink(email) ? 'Check your inbox for the sign-in link' : 'Could not send the sign-in link. Please try again.';
+      render('.os-owner-form input');
+      return;
+    }
+    if (!canEdit()) return;
     if (e.target.classList.contains('goal-form')) {
       const f = new FormData(e.target), n = String(f.get('n')).trim(), c = Math.floor(+f.get('c')), t = Math.floor(+f.get('t')), i = e.target.dataset.i;
       if (!n || !(t >= 1) || !(c >= 0)) return;
@@ -621,9 +880,28 @@ export function createCalendar(root, { now = () => new Date() } = {}) {
   // keep "today" right when the date changes while the page is open
   const roll = () => { const d = now(); if (d.toDateString() !== today.toDateString()) { today = d; render(); } };
   setInterval(roll, 30000);
-  document.addEventListener('visibilitychange', roll);
+  document.addEventListener('visibilitychange', () => {
+    roll();
+    if (document.visibilityState === 'visible' && !hasPending()) void hydrateRemote();
+  });
   addEventListener('storage', (e) => { if (e.key === GOALS && editing === null) { loadGoals(); render(); } });
   addEventListener('storage', (e) => { if (e.key === KEY) { load(); render(); } });
 
+  addEventListener('online', () => {
+    if (remoteReady) persistDirty();
+    else void hydrateRemote();
+  });
+  onOwner((owner) => {
+    ownerSession = owner;
+    if (owner) {
+      saveStatus = hasPending() ? 'Not saved — will retry' : remoteReady ? 'Saved' : '';
+      if (remoteReady) void migrateOwner();
+    } else {
+      saveStatus = '';
+      editing = null;
+    }
+    render();
+  });
   render();
+  void hydrateRemote();
 }
